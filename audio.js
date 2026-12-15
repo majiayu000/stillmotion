@@ -112,7 +112,7 @@
     data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 2, true);
     data.setUint32(24, sr, true); data.setUint32(28, sr * 4, true); data.setUint16(32, 4, true);
     data.setUint16(34, 16, true); str(36, 'data'); data.setUint32(40, n * 4, true);
-    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    const L = buf.getChannelData(0), R = buf.numberOfChannels === 1 ? L : buf.getChannelData(1);
     for (let k = 0; k < n; k++) {
       data.setInt16(44 + k * 4, Math.max(-1, Math.min(1, L[k])) * 0x7fff, true);
       data.setInt16(46 + k * 4, Math.max(-1, Math.min(1, R[k])) * 0x7fff, true);
