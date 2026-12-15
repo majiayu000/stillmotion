@@ -13,8 +13,8 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio) {
-  const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [] };
+function record(audio, { pageError } = {}) {
+  const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
     getAnimations: () => [],
@@ -23,11 +23,15 @@ function record(audio) {
   const sandbox = loadScripts(['capture.js'], { document });
   sandbox.Stillmotion.installCapture({ duration: 100, update: (t) => state.frames.push(t), audio });
   const page = {
-    on() {},
+    on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport() {},
     async goto() {},
     async evaluate(fn, arg) { return fn(arg); },
-    async screenshot() { state.screenshots++; return Buffer.from('synthetic PNG'); },
+    async screenshot() {
+      state.screenshots++;
+      if (pageError) state.onPageError(pageError);
+      return Buffer.from('synthetic PNG');
+    },
   };
   Object.assign(sandbox, {
     Buffer, path,
@@ -35,9 +39,14 @@ function record(audio) {
     process: { platform: 'linux', stdout: { write() {} } },
     parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.'] }),
     tmpdir: () => '/tmp',
-    mkdtemp: async () => '/tmp/stillmotion-test',
+    mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
+      ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
+    rename: async (from, to) => state.published.push([from, to]),
     writeFile: async (file, bytes) => state.writes.push({ file, bytes }),
-    rm: async () => state.closed.push('tmp'),
+    rm: async (dir) => {
+      if (path.basename(dir) === '.stillmotion-export-test') state.stagingRemoved = true;
+      else state.closed.push('tmp');
+    },
     startStaticServer: async () => ({
       origin: 'http://127.0.0.1:1234', server: { close: () => state.closed.push('server') },
     }),
@@ -101,4 +110,20 @@ test('recorder does not treat a malformed audio callback as an omitted soundtrac
   const { state, finished } = record('invalid callback');
   await assert.rejects(finished, /audioWav is not a function/);
   assert.equal(state.encoders.length, 0);
+});
+
+test('recorder publishes only completed encodes without page errors', async () => {
+  const out = path.resolve('out.mp4');
+  const pageError = new Error('frame exception');
+  const failed = record(undefined, { pageError });
+  await assert.rejects(failed.finished, error => error === pageError);
+  assert.notEqual(failed.state.encoders[0].args.at(-1), out);
+  assert.deepEqual(failed.state.published, []);
+  assert.equal(failed.state.stagingRemoved, true);
+  const good = record();
+  await good.finished;
+  const target = good.state.encoders[0].args.at(-1);
+  assert.equal(path.dirname(path.dirname(target)), path.dirname(out));
+  assert.deepEqual(good.state.published, [[target, out]]);
+  assert.equal(good.state.stagingRemoved, true);
 });

@@ -3,7 +3,7 @@
 // inside the page with OfflineAudioContext, then mux both with ffmpeg.
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -58,6 +58,7 @@ const browser = await puppeteer.launch({
   ...(opt.chrome ? { executablePath: opt.chrome } : { channel: 'chrome' }),
 });
 const tmp = await mkdtemp(path.join(tmpdir(), 'stillmotion-'));
+let outputDir, abortEncoder;
 try {
   const page = await browser.newPage();
   const pageErrors = [];
@@ -79,18 +80,29 @@ try {
     await writeFile(wav, Buffer.from(await page.evaluate(() => capture.audioWav()), 'base64'));
   }
 
+  // Stage next to the destination so a failed frame or page error cannot
+  // replace an existing export. Preserve the suffix for ffmpeg's format detection.
+  outputDir = await mkdtemp(path.join(path.dirname(out), '.stillmotion-'));
+  const pending = path.join(outputDir, path.basename(out));
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
     ...(hasAudio ? ['-i', wav] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-    '-t', String(durationMs / 1000), '-movflags', '+faststart', out,
+    '-t', String(durationMs / 1000), '-movflags', '+faststart', pending,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
+  // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
-    ff.on('error', (e) => reject(new Error(`Could not start ffmpeg: ${e.message}`)));
-    ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}`))));
+    ff.once('error', (e) => reject(new Error(`Could not start ffmpeg: ${e.message}`)));
+    ff.once('close', resolve);
   });
+  finished.catch(() => {});
+  abortEncoder = async () => {
+    ff.stdin.destroy();
+    if (ff.exitCode === null && ff.signalCode === null) ff.kill();
+    await finished.catch(() => {});
+  };
 
   const frames = Math.round((durationMs / 1000) * fps);
   const t0 = Date.now();
@@ -101,11 +113,16 @@ try {
     if (f % fps === 0) process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
   }
   ff.stdin.end();
-  await finished;
+  const code = await finished;
+  abortEncoder = undefined;
+  if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
   if (pageErrors.length) throw pageErrors[0];
+  await rename(pending, out);
   console.log(`\nWrote ${out}`);
 } finally {
+  if (abortEncoder) await abortEncoder();
   await browser.close();
   server.close();
+  if (outputDir) await rm(outputDir, { recursive: true, force: true });
   await rm(tmp, { recursive: true, force: true });
 }
