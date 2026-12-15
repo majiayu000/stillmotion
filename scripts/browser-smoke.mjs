@@ -35,7 +35,8 @@ function record(page, servedRoot, output, audioExpected) {
 try {
   record(path.join(root, 'examples/basic/index.html'), root, path.join(scratch, 'basic.mp4'), true);
   await copyFile(path.join(root, 'capture.js'), path.join(scratch, 'capture.js'));
-  const silent = path.join(scratch, 'silent.html');
+  // A filename may contain a fragment marker, a percent sign and non-ASCII text.
+  const silent = path.join(scratch, 'silent #100% 中文.html');
   await writeFile(silent, `<!doctype html>
 <html><body><output id="clock"></output><script src="capture.js"></script><script>
 Stillmotion.installCapture({ duration: 1000, update(t) {
