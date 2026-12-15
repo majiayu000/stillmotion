@@ -58,3 +58,19 @@ test('LivePlayer stays silent until toggled on', () => {
   player.play([{ t: 0, kind: 'blip' }]);
   assert.equal(calls.length, 0);
 });
+
+test('encodeWav duplicates a mono AudioBuffer into both stereo channels', () => {
+  const mono = {
+    sampleRate: 8000, numberOfChannels: 1, length: 3,
+    getChannelData(channel) {
+      assert.equal(channel, 0);
+      return Float32Array.from([0.5, -1, 0]);
+    },
+  };
+  const buf = Buffer.from(audio.encodeWav(mono), 'base64');
+  assert.equal(buf.readUInt16LE(22), 2);
+  assert.equal(buf.readUInt32LE(24), 8000);
+  assert.equal(buf.readUInt32LE(40), 12);
+  assert.deepEqual(Array.from({ length: 6 }, (_, i) => buf.readInt16LE(44 + i * 2)),
+    [16383, 16383, -32767, -32767, 0, 0]);
+});
