@@ -34,3 +34,15 @@ for (const [kind, params] of Object.entries(CUES)) {
     assert.ok(ctx.starts.every((s) => s.t === 2.5), 'all sources start at `at`');
   });
 }
+
+test('wind sweeps inside short and long cues even at time zero', () => {
+  for (const [start, dur] of [[0, 0.2], [2, 0.5], [0, 5]]) {
+    const ctx = new FakeAudioContext();
+    const filter = ctx.createBiquadFilter();
+    ctx.createBiquadFilter = () => filter;
+    voices.wind(ctx, ctx.createGain(), start, { dur });
+    const [, , when] = filter.frequency.events.find(([type]) => type === 'exp');
+    assert.ok(when > start && when <= start + dur, 'the sweep must occur during the cue');
+    if (dur === 5) assert.equal(when, 4.3);
+  }
+});

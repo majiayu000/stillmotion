@@ -65,7 +65,9 @@
     },
     wind(ctx, out, at, c) {
       const g = hold(ctx, out, at, c.dur, 0.12, 1.5, 1);
-      filtered(ctx, g, 'lowpass', 300, at, at + c.dur).frequency.exponentialRampToValueAtTime(5000, at + c.dur - 0.7);
+      // A live seek can leave less than the usual 0.7 s tail.
+      const tail = Math.min(0.7, c.dur / 2);
+      filtered(ctx, g, 'lowpass', 300, at, at + c.dur).frequency.exponentialRampToValueAtTime(5000, at + c.dur - tail);
     },
     road(ctx, out, at, c) {
       filtered(ctx, hold(ctx, out, at, c.dur, 0.2, 0.3, 0.05), 'lowpass', 500, at, at + c.dur);
