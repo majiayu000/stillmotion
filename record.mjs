@@ -64,7 +64,8 @@ try {
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e));
   await page.setViewport({ width, height, deviceScaleFactor: 1 });
-  await page.goto(`${origin}/${relPage.split(path.sep).join('/')}?capture=1`, { waitUntil: 'load' });
+  const pageUrl = relPage.split(path.sep).map(encodeURIComponent).join('/');
+  await page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   if (pageErrors.length) throw pageErrors[0];
   if (!(await page.evaluate(() => typeof window.capture?.renderAt === 'function'))) {
