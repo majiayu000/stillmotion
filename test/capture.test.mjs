@@ -21,6 +21,29 @@ test('isCapture reflects the ?capture query flag', () => {
   assert.equal(fakePage('').sandbox.Stillmotion.isCapture, false);
 });
 
+test('a new capture has its own clock for retained animations', () => {
+  const page = fakePage('?capture=1');
+  const install = () => {
+    page.sandbox.Stillmotion.installCapture({ duration: 3000, update() {} });
+    return page.sandbox.capture;
+  };
+  const first = install();
+  first.renderAt(0);
+  const retained = page.anim();
+  page.animations.push(retained);
+  first.renderAt(500);
+  first.renderAt(600);
+  assert.equal(retained.currentTime, 100);
+
+  const second = install();
+  second.renderAt(0);
+  assert.equal(retained.currentTime, 0);
+  second.renderAt(50);
+  assert.equal(retained.currentTime, 50);
+  first.renderAt(700);
+  assert.equal(retained.currentTime, 200);
+});
+
 test('renderAt seeks each animation relative to when it first appeared', () => {
   const page = fakePage('?capture=1');
   const updates = [];
