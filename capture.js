@@ -26,7 +26,11 @@
     window.capture = {
       duration,
       renderAt(t) {
-        update(t);
+        const ready = update(t);
+        // Keep synchronous draws synchronous, but let the recorder await async work.
+        if (ready && typeof ready.then === 'function') {
+          return Promise.resolve(ready).then(() => seek(svg, t));
+        }
         seek(svg, t);
       },
       audioWav: audio,

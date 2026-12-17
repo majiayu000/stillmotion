@@ -74,6 +74,8 @@ if (isCapture) {
 }
 ```
 
+If `update(ms)` returns a promise, the recorder waits for it before seeking animations and taking the screenshot. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
+
 CSS animations and transitions need nothing extra: each one is paused and seeked to "virtual time minus the moment it first appeared", so animations that start when you toggle a class mid-timeline behave exactly as they do live. While capturing, `<html>` gets a `capture` class you can use to hide interactive controls.
 
 Omit `audio` to export a video without an audio track. If a supplied audio callback fails, recording fails with that error.

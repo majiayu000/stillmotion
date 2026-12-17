@@ -46,3 +46,26 @@ test('wind sweeps inside short and long cues even at time zero', () => {
     if (dur === 5) assert.equal(when, 4.3);
   }
 });
+
+for (const kind of ['whoosh', 'wind', 'thump', 'door', 'motor', 'whir', 'thud']) {
+  test(`delaying "${kind}" does not advance its frequency sweep`, () => {
+    const ctx = new FakeAudioContext();
+    const params = [];
+    for (const factory of ['createOscillator', 'createBiquadFilter']) {
+      const create = ctx[factory].bind(ctx);
+      ctx[factory] = () => {
+        const node = create();
+        params.push(node.frequency);
+        return node;
+      };
+    }
+    const at = 2.5;
+    voices[kind](ctx, ctx.createGain(), at, { t: 0, kind, ...CUES[kind] });
+    const ramps = params.filter(p => p.events.some(([type]) => type === 'exp' || type === 'linear'));
+    assert.equal(ramps.length, kind === 'motor' ? 2 : 1);
+    for (const p of ramps) {
+      assert.deepEqual(p.events[0], ['set', p.value, at]);
+      assert.ok(p.events[1][2] > at);
+    }
+  });
+}
