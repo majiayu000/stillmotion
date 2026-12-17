@@ -27,8 +27,8 @@ const { values: opt } = parseArgs({
     page: { type: 'string' },
     root: { type: 'string' },
     out: { type: 'string', default: 'out.mp4' },
-    fps: { type: 'string', default: '30' },
-    width: { type: 'string', default: '1920' },
+    fps: { type: 'string' },
+    width: { type: 'string' },
     height: { type: 'string' },
     seconds: { type: 'string' },
     chrome: { type: 'string' },
@@ -40,9 +40,21 @@ if (opt.help || !opt.page) {
   process.exit(opt.help ? 0 : 1);
 }
 
-const fps = Number(opt.fps);
-const width = Number(opt.width);
-const height = opt.height ? Number(opt.height) : Math.round((width * 9) / 16);
+const fps = Number(opt.fps ?? 30);
+const width = Number(opt.width ?? 1920);
+const height = opt.height === undefined ? Math.max(1, Math.round(width * (9 / 16))) : Number(opt.height);
+const secondsMs = opt.seconds === undefined ? undefined : Number(opt.seconds) * 1000;
+function requireNumber(flag, valid, expected) {
+  if (!valid) {
+    console.error(`stillmotion: --${flag} must be ${expected}`);
+    process.exit(1);
+  }
+}
+requireNumber('fps', Number.isFinite(fps) && fps > 0, 'a positive finite number');
+requireNumber('width', Number.isSafeInteger(width) && width > 0, 'a positive integer');
+requireNumber('height', Number.isSafeInteger(height) && height > 0, 'a positive integer');
+requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) && secondsMs > 0),
+  'a positive finite duration in seconds');
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
 const out = path.resolve(opt.out);
@@ -73,7 +85,7 @@ try {
   }
 
   const totalMs = await page.evaluate(() => capture.duration);
-  const durationMs = opt.seconds ? Math.min(Number(opt.seconds) * 1000, totalMs) : totalMs;
+  const durationMs = secondsMs === undefined ? totalMs : Math.min(secondsMs, totalMs);
 
   const durationSec = durationMs / 1000;
   const wav = path.join(tmp, 'audio.wav');
