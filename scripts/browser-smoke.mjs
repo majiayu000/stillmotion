@@ -11,10 +11,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const scratch = await mkdtemp(path.join(tmpdir(), 'stillmotion-browser-smoke-'));
 const chromeArgs = process.env.CHROME_PATH ? ['--chrome', process.env.CHROME_PATH] : [];
 
-function record(page, servedRoot, output, audioExpected) {
+function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10, frames = 10 } = {}) {
   execFileSync(process.execPath, [
     path.join(root, 'record.mjs'), '--page', page, '--root', servedRoot,
-    '--out', output, '--seconds', '1', '--fps', '10', '--width', '320', '--height', '180',
+    '--out', output, '--seconds', String(seconds), '--fps', String(fps), '--width', '320', '--height', '180',
     ...chromeArgs,
   ], { cwd: root, stdio: 'inherit', timeout: 60_000 });
   const { streams } = JSON.parse(execFileSync('ffprobe', [
@@ -26,8 +26,8 @@ function record(page, servedRoot, output, audioExpected) {
   assert.equal(video[0].codec_name, 'h264');
   assert.equal(video[0].width, 320);
   assert.equal(video[0].height, 180);
-  assert.equal(Number(video[0].nb_read_frames), 10);
-  assert.ok(Math.abs(Number(video[0].duration) - 1) < 0.05);
+  assert.equal(Number(video[0].nb_read_frames), frames);
+  assert.ok(Math.abs(Number(video[0].duration) - frames / fps) < 0.05);
   assert.equal(audio.length, audioExpected ? 1 : 0);
   if (audioExpected) assert.equal(audio[0].codec_name, 'aac');
 }
@@ -44,7 +44,10 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
 } });
 </script></body></html>`);
   record(silent, scratch, path.join(scratch, 'silent.mp4'), false);
-  console.log('Browser smoke passed: basic example has AAC audio; silent capture has no audio stream; both have 10 H.264 frames.');
+  // An exact half frame rounds up, unlike a clip just below that boundary.
+  record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
+  record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });
+  console.log('Browser smoke passed: AAC and silent exports, including half-frame rounding.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
