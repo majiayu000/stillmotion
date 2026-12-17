@@ -39,12 +39,21 @@
     });
   } else {
     // Live mode: real clock, sound after a click (browsers block autoplay)
-    const start = performance.now();
-    const now = () => (performance.now() - start) % DURATION;
-    const loop = () => { update(now()); requestAnimationFrame(loop); };
-    loop();
     const player = new audio.LivePlayer(voices);
-    addEventListener('click', () => player.toggle(cues, now() / 1000));
+    const start = performance.now();
+    let cycle = 0;
+    function sync(toggle) {
+      const elapsed = performance.now() - start;
+      const next = Math.floor(elapsed / DURATION), ms = elapsed % DURATION;
+      // A click can arrive before the first frame of a new loop.
+      if (toggle) player.toggle(cues, ms / 1000);
+      else if (next !== cycle) player.play(cues, ms / 1000);
+      cycle = next;
+      update(ms);
+    }
+    const loop = () => { sync(false); requestAnimationFrame(loop); };
+    loop();
+    addEventListener('click', () => sync(true));
   }
 </script>
 </body>
