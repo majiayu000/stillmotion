@@ -117,3 +117,15 @@ test('encodeWav duplicates a mono AudioBuffer into both stereo channels', () => 
   assert.deepEqual(Array.from({ length: 6 }, (_, i) => buf.readInt16LE(44 + i * 2)),
     [16383, 16383, -32767, -32767, 0, 0]);
 });
+
+test('an unknown voice leaves the whole schedule silent', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  assert.throws(() => audio.schedule(out, 2, [
+    { t: 0, kind: 'blip' },
+    { t: 1, kind: 'missing' },
+  ], voices), /Unknown voice "missing"/);
+  assert.deepEqual(calls, []);
+  audio.schedule(out, 2, [{ t: 0, kind: 'blip' }], voices);
+  assert.deepEqual(calls, [{ kind: 'blip', at: 2, dur: undefined }]);
+});
