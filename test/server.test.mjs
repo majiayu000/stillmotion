@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveInside, startStaticServer } from '../server.mjs';
@@ -43,5 +43,25 @@ test('static server serves files, 404s missing ones and refuses traversal', asyn
     assert.equal((await get(origin, '/..%2fsecret.txt')).status, 403);
   } finally {
     server.close();
+  }
+});
+
+test('static server recognizes uppercase module suffixes and common asset extensions', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-mime-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    for (const [file, type] of [
+      ['scene.MJS', 'text/javascript'],
+      ['photo.JPEG', 'image/jpeg'],
+      ['graphic.webp', 'image/webp'],
+      ['font.woff', 'font/woff'],
+      ['unknown.asset', 'application/octet-stream'],
+    ]) {
+      await writeFile(path.join(dir, file), 'fixture');
+      assert.deepEqual(await get(origin, '/' + file), { status: 200, type, body: 'fixture' }, file);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
   }
 });
