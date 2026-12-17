@@ -123,6 +123,8 @@
       data.setInt16(46 + k * 4, Math.max(-1, Math.min(1, R[k])) * 0x7fff, true);
     }
     const bytes = new Uint8Array(data.buffer);
+    // Avoid a second, full-length binary string on browsers with direct encoding.
+    if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
     let bin = '';
     for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
     return btoa(bin);
