@@ -43,8 +43,11 @@
   // Schedule cues starting `from` seconds into the track. Sustained cues that already began are trimmed.
   function schedule(out, base, cues, voices, from = 0) {
     const ctx = out.context;
+    // Validate the track before starting any audio nodes.
     for (const c of cues) {
       if (!voices[c.kind]) throw new Error(`Unknown voice "${c.kind}"`);
+    }
+    for (const c of cues) {
       if (c.dur) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
         // must not fire the voice again with a fresh release tail.
