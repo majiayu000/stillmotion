@@ -129,3 +129,26 @@ test('an unknown voice leaves the whole schedule silent', () => {
   audio.schedule(out, 2, [{ t: 0, kind: 'blip' }], voices);
   assert.deepEqual(calls, [{ kind: 'blip', at: 2, dur: undefined }]);
 });
+
+test('LivePlayer keeps the current bus when a replacement voice is unknown', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const timers = [];
+  const { audio: liveAudio } = loadScripts(['audio.js'], {
+    AudioContext,
+    setTimeout: (fn) => timers.push(fn),
+  }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
+  const playing = player.bus;
+  assert.throws(() => player.play([{ t: 0, kind: 'missing' }]), /Unknown voice "missing"/);
+  assert.equal(player.bus === playing, true);
+  assert.equal(timers.length, 0);
+  assert.equal(calls.length, 1);
+  player.play([{ t: 0, kind: 'drone' }]);
+  assert.notEqual(player.bus, playing);
+  assert.equal(timers.length, 1);
+  assert.equal(calls.at(-1).kind, 'drone');
+});

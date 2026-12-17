@@ -40,13 +40,20 @@
     return src;
   }
 
-  // Schedule cues starting `from` seconds into the track. Sustained cues that already began are trimmed.
-  function schedule(out, base, cues, voices, from = 0) {
-    const ctx = out.context;
-    // Validate the track before starting any audio nodes.
+  function validateVoices(cues, voices) {
     for (const c of cues) {
       if (!voices[c.kind]) throw new Error(`Unknown voice "${c.kind}"`);
     }
+  }
+
+  // Schedule cues starting `from` seconds into the track. Sustained cues that already began are trimmed.
+  function schedule(out, base, cues, voices, from = 0) {
+    validateVoices(cues, voices);
+    scheduleValidated(out, base, cues, voices, from);
+  }
+
+  function scheduleValidated(out, base, cues, voices, from) {
+    const ctx = out.context;
     for (const c of cues) {
       if (c.dur) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
@@ -81,10 +88,11 @@
     }
     play(cues, from = 0) {
       if (!this.on) return;
+      validateVoices(cues, this.voices);
       this.stop();
       this.bus = this.ctx.createGain();
       this.bus.connect(this.master);
-      schedule(this.bus, this.ctx.currentTime + 0.02, cues, this.voices, from);
+      scheduleValidated(this.bus, this.ctx.currentTime + 0.02, cues, this.voices, from);
     }
     stop() {
       if (!this.bus) return;
