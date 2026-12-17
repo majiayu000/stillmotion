@@ -75,6 +75,7 @@ try {
   const totalMs = await page.evaluate(() => capture.duration);
   const durationMs = opt.seconds ? Math.min(Number(opt.seconds) * 1000, totalMs) : totalMs;
 
+  const durationSec = durationMs / 1000;
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
   if (hasAudio) {
@@ -91,7 +92,7 @@ try {
     ...(hasAudio ? ['-i', wav] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-    '-t', String(durationMs / 1000), '-movflags', '+faststart', pending,
+    '-t', String(durationSec), '-movflags', '+faststart', pending,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
@@ -105,7 +106,9 @@ try {
     await finished.catch(() => {});
   };
 
-  const frames = Math.round((durationMs / 1000) * fps);
+  // Compare in seconds: 0.58 * 25 rounds just below 14.5 in floating point.
+  const wholeFrames = Math.floor(durationSec * fps);
+  const frames = durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames;
   const t0 = Date.now();
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);

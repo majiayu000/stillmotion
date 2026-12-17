@@ -125,7 +125,11 @@
 
   // tracks: [{ base: start second, cues }] — rendered offline in one pass
   async function renderWavBase64(totalSec, tracks, voices, sr = 44100) {
-    const oc = new OfflineAudioContext(2, Math.ceil(sr * totalSec), sr);
+    // Keep partial samples, but don't add a whole sample when the product
+    // rounds slightly above a boundary (e.g. 0.07 * 44100).
+    const nearest = Math.round(sr * totalSec);
+    const length = nearest / sr < totalSec ? nearest + 1 : nearest;
+    const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
     tracks.forEach(({ base, cues }) => schedule(master, base, cues, voices));
     return encodeWav(await oc.startRendering());

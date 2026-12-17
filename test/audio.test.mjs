@@ -52,6 +52,27 @@ test('encodeWav writes a valid 16-bit stereo header and clamps samples', () => {
   assert.equal(sample(1, 1), Math.trunc(-0.5 * 0x7fff));
 });
 
+test('offline WAV length rounds up only for genuine partial samples', async () => {
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  for (const [seconds, sampleRate, frames] of [
+    [0.07, 44100, 3087],
+    [0.017, 48000, 816],
+    [0.070001, 44100, 3088],
+    [0.069999, 44100, 3087],
+  ]) {
+    const wav = Buffer.from(await audio.renderWavBase64(seconds, [], {}, sampleRate), 'base64');
+    assert.equal(wav.readUInt32LE(40), frames * 4);
+    assert.equal(wav.length, 44 + frames * 4);
+  }
+});
+
 test('LivePlayer stays silent until toggled on', () => {
   const { calls, voices } = recorder();
   const player = new audio.LivePlayer(voices);
