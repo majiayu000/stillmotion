@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError } = {}) {
+function record(audio, { pageError, writeFrame } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -34,7 +34,7 @@ function record(audio, { pageError } = {}) {
     },
   };
   Object.assign(sandbox, {
-    Buffer, path,
+    AbortController, Buffer, once, path,
     console: { log() {} },
     process: { platform: 'linux', stdout: { write() {} } },
     parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.'] }),
@@ -56,11 +56,42 @@ function record(audio, { pageError } = {}) {
     spawn(command, args) {
       state.encoders.push({ command, args: Array.from(args) });
       const ff = new EventEmitter();
-      ff.stdin = { write: () => true, end: () => ff.emit('close', 0) };
+      ff.exitCode = ff.signalCode = null;
+      ff.kill = () => { ff.exitCode = 1; ff.emit('close', 1); };
+      ff.stdin = Object.assign(new EventEmitter(), {
+        write: () => writeFrame ? writeFrame(ff) : true,
+        end: () => ff.emit('close', 0),
+        destroy() {},
+      });
       return ff;
     },
   });
   return { state, finished: vm.runInContext(`(async () => {\n${source}\n})()`, sandbox) };
+}
+
+for (const failure of ['launch', 'mkdtemp']) {
+  test(`recorder releases initialized resources if ${failure} fails`, async () => {
+    const error = new Error('synthetic startup failure');
+    const closed = [];
+    const sandbox = {
+      path,
+      process: { platform: 'linux' },
+      parseArgs: () => ({ values: { page: 'fixture.html', root: '.', out: 'out.mp4' } }),
+      startStaticServer: async () => ({ server: { close: () => closed.push('server') } }),
+      puppeteer: {
+        async launch() {
+          if (failure === 'launch') throw error;
+          return { close: async () => closed.push('browser') };
+        },
+      },
+      tmpdir: () => '/tmp',
+      mkdtemp: async () => { throw error; },
+      rm: async () => assert.fail('no workspace was created'),
+    };
+    const finished = vm.runInNewContext(`(async () => {\n${source}\n})()`, sandbox);
+    await assert.rejects(finished, (actual) => actual === error);
+    assert.deepEqual(closed, failure === 'launch' ? ['server'] : ['browser', 'server']);
+  });
 }
 
 test('recorder exports frames without a soundtrack when audio is omitted', async () => {
@@ -126,4 +157,42 @@ test('recorder publishes only completed encodes without page errors', async () =
   assert.equal(path.dirname(path.dirname(target)), path.dirname(out));
   assert.deepEqual(good.state.published, [[target, out]]);
   assert.equal(good.state.stagingRemoved, true);
+});
+
+for (const mode of ['exit', 'pipe error']) {
+  test(`recorder stops waiting for drain on an encoder ${mode}`, async () => {
+    const { state, finished } = record(undefined, {
+      writeFrame(ff) {
+        queueMicrotask(() => {
+          if (mode === 'exit') {
+            ff.exitCode = 17;
+            ff.emit('close', 17);
+          } else {
+            ff.stdin.emit('error', new Error('synthetic broken pipe'));
+          }
+        });
+        return false;
+      },
+    });
+    // A blocked write must settle without a drain event.
+    const deadline = new Promise((_, reject) => setImmediate(() => reject(new Error('stuck waiting for drain'))));
+    await assert.rejects(Promise.race([finished, deadline]),
+      mode === 'exit' ? /ffmpeg exited with code 17/ : /synthetic broken pipe/);
+    assert.equal(state.screenshots, 1);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  });
+}
+
+test('recorder resumes after a normal drain and publishes once', async () => {
+  const { state, finished } = record(undefined, {
+    writeFrame(ff) {
+      queueMicrotask(() => ff.stdin.emit('drain'));
+      return false;
+    },
+  });
+  await finished;
+  assert.equal(state.screenshots, 3);
+  assert.equal(state.published.length, 1);
 });
