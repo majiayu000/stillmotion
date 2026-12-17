@@ -46,11 +46,16 @@
     for (const c of cues) {
       if (!voices[c.kind]) throw new Error(`Unknown voice "${c.kind}"`);
       if (c.dur) {
-        if (c.t + c.dur <= from) continue;
-        const s = Math.max(c.t, from);
-        voices[c.kind](ctx, out, base + s - from, { ...c, dur: c.t + c.dur - s });
+        // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
+        // must not fire the voice again with a fresh release tail.
+        const elapsed = Math.max(0, from - c.t);
+        const dur = c.dur - elapsed;
+        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(c.t), c.dur);
+        if (dur <= 0 || (elapsed > 0 && dur <= roundoff)) continue;
+        const delay = Math.max(0, c.t - from);
+        voices[c.kind](ctx, out, base + delay, { ...c, dur });
       } else if (c.t >= from) {
-        voices[c.kind](ctx, out, base + c.t - from, c);
+        voices[c.kind](ctx, out, base + (c.t - from), c);
       }
     }
   }

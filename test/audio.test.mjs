@@ -29,6 +29,28 @@ test('schedule trims sustained cues that already started and drops finished ones
   ]);
 });
 
+test('seeking to a decimal cue end does not restart the motor tail', () => {
+  const { voices } = loadScripts(['audio.js', 'voices.js']).Stillmotion;
+  const ctx = new FakeAudioContext();
+  audio.schedule(ctx.createGain(), 2, [{ t: 0.1, dur: 0.2, kind: 'motor' }], voices, 0.3);
+  assert.deepEqual(ctx.starts, []);
+});
+
+test('seeking keeps real remainders and cues starting at the boundary', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  audio.schedule(out, 2, [
+    { t: 0.1, kind: 'drone', dur: 0.2 + 1 / 44100 },
+    { t: 0.3, kind: 'blip' },
+    { t: 0.3, kind: 'drone', dur: 0.1 },
+  ], voices, 0.3);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].at, 2);
+  assert.ok(Math.abs(calls[0].dur - 1 / 44100) < 1e-15);
+  assert.deepEqual(calls[1], { kind: 'blip', at: 2, dur: undefined });
+  assert.deepEqual(calls[2], { kind: 'drone', at: 2, dur: 0.1 });
+});
+
 test('schedule rejects unknown voices with a clear error', () => {
   const out = new FakeAudioContext().createGain();
   assert.throws(() => audio.schedule(out, 0, [{ t: 0, kind: 'nope' }], {}), /Unknown voice "nope"/);
