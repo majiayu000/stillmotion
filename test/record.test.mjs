@@ -90,6 +90,11 @@ for (const failure of ['launch', 'mkdtemp']) {
           return { close: async () => closed.push('browser') };
         },
       },
+      lstat: async () => ({ isDirectory: () => false }),
+      stat: async (file) => ({
+        isDirectory: () => file === path.resolve('.'),
+        isFile: () => file === path.resolve('fixture.html'),
+      }),
       tmpdir: () => '/tmp',
       mkdtemp: async () => { throw error; },
       rm: async () => assert.fail('no workspace was created'),
