@@ -22,7 +22,17 @@ const USAGE = `Usage: stillmotion --page <file.html> [options]
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
   -h, --help        show this help`;
 
-const { values: opt } = parseArgs({
+function parseCliArgs(options) {
+  try {
+    return parseArgs(options).values;
+  } catch (error) {
+    if (!error.code?.startsWith('ERR_PARSE_ARGS_')) throw error;
+    console.error(`stillmotion: ${error.message}\nRun stillmotion --help for usage.`);
+    process.exit(1);
+  }
+}
+
+const opt = parseCliArgs({
   options: {
     page: { type: 'string' },
     root: { type: 'string' },
