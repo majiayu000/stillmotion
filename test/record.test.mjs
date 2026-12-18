@@ -41,6 +41,8 @@ function record(audio, { pageError } = {}) {
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
+    lstat: async () => ({ isDirectory: () => false }),
+
     rename: async (from, to) => state.published.push([from, to]),
     writeFile: async (file, bytes) => state.writes.push({ file, bytes }),
     rm: async (dir) => {

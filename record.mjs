@@ -3,7 +3,7 @@
 // inside the page with OfflineAudioContext, then mux both with ffmpeg.
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -58,6 +58,13 @@ requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) 
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
 const out = path.resolve(opt.out);
+const existingOutput = await lstat(out).catch((error) => {
+  if (error.code !== 'ENOENT') throw error;
+});
+if (existingOutput?.isDirectory()) {
+  console.error('stillmotion: --out must name a file, not a directory');
+  process.exit(1);
+}
 const relPage = path.relative(root, pagePath);
 if (relPage.startsWith('..')) throw new Error(`--page must be inside --root (${root})`);
 
