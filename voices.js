@@ -15,6 +15,12 @@
     return flt;
   }
 
+  // Without a starting event the first ramp begins at context time, not cue time.
+  function sweep(node, at) {
+    node.frequency.setValueAtTime(node.frequency.value, at);
+    return node.frequency;
+  }
+
   // Envelope for sustained sounds: fade in, hold, fade out
   function hold(ctx, out, at, dur, peak, fadeIn, fadeOut) {
     const g = ctx.createGain(), end = at + dur;
@@ -38,7 +44,7 @@
       g.gain.linearRampToValueAtTime(c.g, at + c.dur * 0.6);
       g.gain.linearRampToValueAtTime(0.0001, at + c.dur);
       const bp = filtered(ctx, g, 'bandpass', 200, at, at + c.dur);
-      bp.frequency.exponentialRampToValueAtTime(3200, at + c.dur);
+      sweep(bp, at).exponentialRampToValueAtTime(3200, at + c.dur);
     },
     chime(ctx, out, at, c) {
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, c.g, 1.6);
@@ -50,7 +56,7 @@
     },
     thump(ctx, out, at) {
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, 0.5, 0.45);
-      osc(ctx, g, 'sine', 120, at, at + 0.5).frequency.exponentialRampToValueAtTime(42, at + 0.3);
+      sweep(osc(ctx, g, 'sine', 120, at, at + 0.5), at).exponentialRampToValueAtTime(42, at + 0.3);
     },
     // Electric whine: sawtooth + sine sweeping up over `dur`, then falling back
     motor(ctx, out, at, c) {
@@ -59,7 +65,7 @@
       lp.connect(g);
       [['sawtooth', 1], ['sine', 2]].forEach(([type, mul]) => {
         const o = osc(ctx, lp, type, 90 * mul, at, at + c.dur + 0.8);
-        o.frequency.exponentialRampToValueAtTime(760 * mul, at + c.dur);
+        sweep(o, at).exponentialRampToValueAtTime(760 * mul, at + c.dur);
         o.frequency.exponentialRampToValueAtTime(300 * mul, at + c.dur + 0.8);
       });
     },
@@ -67,7 +73,7 @@
       const g = hold(ctx, out, at, c.dur, 0.12, 1.5, 1);
       // A live seek can leave less than the usual 0.7 s tail.
       const tail = Math.min(0.7, c.dur / 2);
-      filtered(ctx, g, 'lowpass', 300, at, at + c.dur).frequency.exponentialRampToValueAtTime(5000, at + c.dur - tail);
+      sweep(filtered(ctx, g, 'lowpass', 300, at, at + c.dur), at).exponentialRampToValueAtTime(5000, at + c.dur - tail);
     },
     road(ctx, out, at, c) {
       filtered(ctx, hold(ctx, out, at, c.dur, 0.2, 0.3, 0.05), 'lowpass', 500, at, at + c.dur);
@@ -79,11 +85,11 @@
     },
     whir(ctx, out, at, c) {
       const g = hold(ctx, out, at, c.dur, 0.05, 0.1, 0.15);
-      osc(ctx, g, 'triangle', 320, at, at + c.dur).frequency.linearRampToValueAtTime(220, at + c.dur);
+      sweep(osc(ctx, g, 'triangle', 320, at, at + c.dur), at).linearRampToValueAtTime(220, at + c.dur);
     },
     thud(ctx, out, at) {
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.003, 0.25, 0.16);
-      osc(ctx, g, 'sine', 110, at, at + 0.2).frequency.exponentialRampToValueAtTime(70, at + 0.15);
+      sweep(osc(ctx, g, 'sine', 110, at, at + 0.2), at).exponentialRampToValueAtTime(70, at + 0.15);
       filtered(ctx, g, 'lowpass', 600, at, at + 0.08);
     },
     click(ctx, out, at) {
