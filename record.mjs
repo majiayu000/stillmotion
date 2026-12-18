@@ -3,7 +3,7 @@
 // inside the page with OfflineAudioContext, then mux both with ffmpeg.
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
-import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -67,6 +67,14 @@ if (existingOutput?.isDirectory()) {
 }
 const relPage = path.relative(root, pagePath);
 if (relPage.startsWith('..')) throw new Error(`--page must be inside --root (${root})`);
+
+const pageInfo = await stat(pagePath).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+});
+if (!pageInfo?.isFile()) {
+  console.error('stillmotion: --page must name an existing file');
+  process.exit(1);
+}
 
 // GPU rendering makes WebGL pages much faster; Metal is the reliable ANGLE backend on macOS
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist'];
