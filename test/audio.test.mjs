@@ -152,3 +152,22 @@ test('LivePlayer keeps the current bus when a replacement voice is unknown', () 
   assert.equal(timers.length, 1);
   assert.equal(calls.at(-1).kind, 'drone');
 });
+
+test('an invalid first toggle leaves playback off and a corrected toggle starts it', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const { audio: liveAudio } = loadScripts(['audio.js'], { AudioContext, setTimeout() {} }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  assert.throws(() => player.toggle([{ t: 0, kind: 'missing' }]), /Unknown voice "missing"/);
+  assert.equal(player.on, false);
+  assert.equal(player.ctx, null);
+  assert.equal(player.bus, null);
+  assert.deepEqual(calls, []);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
+  assert.equal(calls.length, 1);
+  assert.ok(player.bus);
+  assert.equal(player.toggle([{ t: 0, kind: 'missing' }]), false);
+  assert.equal(player.bus, null);
+});

@@ -89,6 +89,9 @@
     play(cues, from = 0) {
       if (!this.on) return;
       validateVoices(cues, this.voices);
+      this.#playValidated(cues, from);
+    }
+    #playValidated(cues, from) {
       this.stop();
       this.bus = this.ctx.createGain();
       this.bus.connect(this.master);
@@ -101,7 +104,8 @@
       setTimeout(() => old.disconnect(), 300);
       this.bus = null;
     }
-    toggle(cues, from) {
+    toggle(cues, from = 0) {
+      if (!this.on) validateVoices(cues, this.voices);
       if (!this.ctx) {
         this.ctx = new AudioContext();
         this.master = makeMaster(this.ctx);
@@ -109,7 +113,7 @@
       this.on = !this.on;
       if (this.on) {
         this.ctx.resume();
-        this.play(cues, from);
+        this.#playValidated(cues, from);
       } else {
         this.stop();
       }
