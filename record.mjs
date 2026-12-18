@@ -68,6 +68,14 @@ requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) 
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
 const out = path.resolve(opt.out);
+const outputParent = path.dirname(out);
+const parentInfo = await stat(outputParent).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+});
+if (!parentInfo?.isDirectory()) {
+  console.error(`stillmotion: --out needs an existing parent directory (${outputParent})`);
+  process.exit(1);
+}
 const existingOutput = await lstat(out).catch((error) => {
   if (error.code !== 'ENOENT') throw error;
 });
@@ -121,7 +129,7 @@ try {
 
   // Stage next to the destination so a failed frame or page error cannot
   // replace an existing export. Preserve the suffix for ffmpeg's format detection.
-  outputDir = await mkdtemp(path.join(path.dirname(out), '.stillmotion-'));
+  outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   const pending = path.join(outputDir, path.basename(out));
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
