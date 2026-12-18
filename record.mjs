@@ -3,6 +3,7 @@
 // inside the page with OfflineAudioContext, then mux both with ffmpeg.
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { lstat, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -97,14 +98,14 @@ if (!pageInfo?.isFile()) {
 // GPU rendering makes WebGL pages much faster; Metal is the reliable ANGLE backend on macOS
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist'];
 const { server, origin } = await startStaticServer(root);
-const browser = await puppeteer.launch({
-  headless: true,
-  args: gpuArgs,
-  ...(opt.chrome ? { executablePath: opt.chrome } : { channel: 'chrome' }),
-});
-const tmp = await mkdtemp(path.join(tmpdir(), 'stillmotion-'));
-let outputDir, abortEncoder;
+let browser, tmp, outputDir, abortEncoder;
 try {
+  browser = await puppeteer.launch({
+    headless: true,
+    args: gpuArgs,
+    ...(opt.chrome ? { executablePath: opt.chrome } : { channel: 'chrome' }),
+  });
+  tmp = await mkdtemp(path.join(tmpdir(), 'stillmotion-'));
   const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e));
@@ -144,7 +145,19 @@ try {
     ff.once('error', (e) => reject(new Error(`Could not start ffmpeg: ${e.message}`)));
     ff.once('close', resolve);
   });
-  finished.catch(() => {});
+  // A closed pipe may never emit drain. Cancel only the active wait, without
+  // retaining a promise handler for each frame until the encoder exits.
+  const writing = new AbortController();
+  const { signal } = writing;
+  let pipeError;
+  ff.stdin.on('error', (error) => {
+    pipeError ??= error;
+    writing.abort(error);
+  });
+  finished.then(
+    (code) => writing.abort(new Error(`ffmpeg exited with code ${code} while recording`)),
+    (error) => writing.abort(error),
+  );
   abortEncoder = async () => {
     ff.stdin.destroy();
     if (ff.exitCode === null && ff.signalCode === null) ff.kill();
@@ -158,20 +171,31 @@ try {
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);
     const png = await page.screenshot({ type: 'png' });
-    if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once('drain', r));
+    signal.throwIfAborted();
+    if (!ff.stdin.write(png)) {
+      try {
+        await once(ff.stdin, 'drain', { signal });
+      } catch (error) {
+        throw signal.reason ?? error;
+      }
+    }
     if (f % fps === 0) process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
   }
   ff.stdin.end();
   const code = await finished;
   abortEncoder = undefined;
   if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
+  if (pipeError) throw pipeError;
   if (pageErrors.length) throw pageErrors[0];
   await rename(pending, out);
   console.log(`\nWrote ${out}`);
 } finally {
   if (abortEncoder) await abortEncoder();
-  await browser.close();
-  server.close();
-  if (outputDir) await rm(outputDir, { recursive: true, force: true });
-  await rm(tmp, { recursive: true, force: true });
+  try {
+    await browser?.close();
+  } finally {
+    server.close();
+    if (outputDir) await rm(outputDir, { recursive: true, force: true });
+    if (tmp) await rm(tmp, { recursive: true, force: true });
+  }
 }
