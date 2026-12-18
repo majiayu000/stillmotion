@@ -4,7 +4,7 @@
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -23,13 +23,23 @@ const USAGE = `Usage: stillmotion --page <file.html> [options]
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
   -h, --help        show this help`;
 
-const { values: opt } = parseArgs({
+function parseCliArgs(options) {
+  try {
+    return parseArgs(options).values;
+  } catch (error) {
+    if (!error.code?.startsWith('ERR_PARSE_ARGS_')) throw error;
+    console.error(`stillmotion: ${error.message}\nRun stillmotion --help for usage.`);
+    process.exit(1);
+  }
+}
+
+const opt = parseCliArgs({
   options: {
     page: { type: 'string' },
     root: { type: 'string' },
     out: { type: 'string', default: 'out.mp4' },
-    fps: { type: 'string', default: '30' },
-    width: { type: 'string', default: '1920' },
+    fps: { type: 'string' },
+    width: { type: 'string' },
     height: { type: 'string' },
     seconds: { type: 'string' },
     chrome: { type: 'string' },
@@ -41,14 +51,49 @@ if (opt.help || !opt.page) {
   process.exit(opt.help ? 0 : 1);
 }
 
-const fps = Number(opt.fps);
-const width = Number(opt.width);
-const height = opt.height ? Number(opt.height) : Math.round((width * 9) / 16);
+const fps = Number(opt.fps ?? 30);
+const width = Number(opt.width ?? 1920);
+const height = opt.height === undefined ? Math.max(1, Math.round(width * (9 / 16))) : Number(opt.height);
+const secondsMs = opt.seconds === undefined ? undefined : Number(opt.seconds) * 1000;
+function requireNumber(flag, valid, expected) {
+  if (!valid) {
+    console.error(`stillmotion: --${flag} must be ${expected}`);
+    process.exit(1);
+  }
+}
+requireNumber('fps', Number.isFinite(fps) && fps > 0, 'a positive finite number');
+requireNumber('width', Number.isSafeInteger(width) && width > 0, 'a positive integer');
+requireNumber('height', Number.isSafeInteger(height) && height > 0, 'a positive integer');
+requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) && secondsMs > 0),
+  'a positive finite duration in seconds');
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
 const out = path.resolve(opt.out);
+const outputParent = path.dirname(out);
+const parentInfo = await stat(outputParent).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+});
+if (!parentInfo?.isDirectory()) {
+  console.error(`stillmotion: --out needs an existing parent directory (${outputParent})`);
+  process.exit(1);
+}
+const existingOutput = await lstat(out).catch((error) => {
+  if (error.code !== 'ENOENT') throw error;
+});
+if (existingOutput?.isDirectory()) {
+  console.error('stillmotion: --out must name a file, not a directory');
+  process.exit(1);
+}
 const relPage = path.relative(root, pagePath);
 if (relPage.startsWith('..')) throw new Error(`--page must be inside --root (${root})`);
+
+const pageInfo = await stat(pagePath).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+});
+if (!pageInfo?.isFile()) {
+  console.error('stillmotion: --page must name an existing file');
+  process.exit(1);
+}
 
 // GPU rendering makes WebGL pages much faster; Metal is the reliable ANGLE backend on macOS
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist'];
@@ -74,8 +119,9 @@ try {
   }
 
   const totalMs = await page.evaluate(() => capture.duration);
-  const durationMs = opt.seconds ? Math.min(Number(opt.seconds) * 1000, totalMs) : totalMs;
+  const durationMs = secondsMs === undefined ? totalMs : Math.min(secondsMs, totalMs);
 
+  const durationSec = durationMs / 1000;
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
   if (hasAudio) {
@@ -84,7 +130,7 @@ try {
 
   // Stage next to the destination so a failed frame or page error cannot
   // replace an existing export. Preserve the suffix for ffmpeg's format detection.
-  outputDir = await mkdtemp(path.join(path.dirname(out), '.stillmotion-'));
+  outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   const pending = path.join(outputDir, path.basename(out));
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
@@ -92,7 +138,7 @@ try {
     ...(hasAudio ? ['-i', wav] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-    '-t', String(durationMs / 1000), '-movflags', '+faststart', pending,
+    '-t', String(durationSec), '-movflags', '+faststart', pending,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
@@ -118,7 +164,9 @@ try {
     await finished.catch(() => {});
   };
 
-  const frames = Math.round((durationMs / 1000) * fps);
+  // Compare in seconds: 0.58 * 25 rounds just below 14.5 in floating point.
+  const wholeFrames = Math.floor(durationSec * fps);
+  const frames = durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames;
   const t0 = Date.now();
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);

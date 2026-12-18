@@ -21,6 +21,29 @@ test('isCapture reflects the ?capture query flag', () => {
   assert.equal(fakePage('').sandbox.Stillmotion.isCapture, false);
 });
 
+test('a new capture has its own clock for retained animations', () => {
+  const page = fakePage('?capture=1');
+  const install = () => {
+    page.sandbox.Stillmotion.installCapture({ duration: 3000, update() {} });
+    return page.sandbox.capture;
+  };
+  const first = install();
+  first.renderAt(0);
+  const retained = page.anim();
+  page.animations.push(retained);
+  first.renderAt(500);
+  first.renderAt(600);
+  assert.equal(retained.currentTime, 100);
+
+  const second = install();
+  second.renderAt(0);
+  assert.equal(retained.currentTime, 0);
+  second.renderAt(50);
+  assert.equal(retained.currentTime, 50);
+  first.renderAt(700);
+  assert.equal(retained.currentTime, 200);
+});
+
 test('renderAt seeks each animation relative to when it first appeared', () => {
   const page = fakePage('?capture=1');
   const updates = [];
@@ -40,4 +63,56 @@ test('renderAt seeks each animation relative to when it first appeared', () => {
   assert.deepEqual(page.svgCalls.slice(-2), ['pause', 1]);
   assert.equal(page.sandbox.capture.duration, 3000);
   assert.ok(page.classes.has('capture'));
+});
+
+test('renderAt waits for an async update before seeking new animations and SMIL', async () => {
+  const page = fakePage('?capture=1');
+  const pending = Promise.withResolvers();
+  const late = page.anim();
+  page.sandbox.Stillmotion.installCapture({
+    duration: 1000, svg: page.svg,
+    async update(t) {
+      if (t === 200) {
+        await pending.promise;
+        page.animations.push(late);
+      }
+    },
+  });
+  const frame = page.sandbox.capture.renderAt(200);
+  assert.deepEqual(page.svgCalls, []);
+  pending.resolve();
+  await frame;
+  assert.ok(late.paused);
+  assert.equal(late.currentTime, 0);
+  assert.deepEqual(page.svgCalls, ['pause', 0.2]);
+  await page.sandbox.capture.renderAt(350);
+  assert.equal(late.currentTime, 150);
+});
+
+test('renderAt propagates failed updates without seeking a partial frame', async () => {
+  const page = fakePage('?capture=1');
+  const error = new Error('frame not ready');
+  const pending = Promise.withResolvers();
+  page.sandbox.Stillmotion.installCapture({
+    duration: 1000, svg: page.svg, update: () => pending.promise,
+  });
+  const frame = page.sandbox.capture.renderAt(300);
+  assert.equal(typeof frame?.then, 'function');
+  pending.reject(error);
+  await assert.rejects(frame, err => err === error);
+  assert.deepEqual(page.svgCalls, []);
+});
+
+test('synchronous updates still seek immediately and throw synchronously', () => {
+  const page = fakePage('?capture=1');
+  page.sandbox.Stillmotion.installCapture({
+    duration: 1000, svg: page.svg,
+    update(t) {
+      if (t === 300) throw new Error('sync failure');
+      return 42;
+    },
+  });
+  assert.equal(page.sandbox.capture.renderAt(100), undefined);
+  assert.throws(() => page.sandbox.capture.renderAt(300), /sync failure/);
+  assert.deepEqual(page.svgCalls, ['pause', 0.1]);
 });

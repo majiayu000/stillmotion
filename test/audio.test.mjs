@@ -29,6 +29,28 @@ test('schedule trims sustained cues that already started and drops finished ones
   ]);
 });
 
+test('seeking to a decimal cue end does not restart the motor tail', () => {
+  const { voices } = loadScripts(['audio.js', 'voices.js']).Stillmotion;
+  const ctx = new FakeAudioContext();
+  audio.schedule(ctx.createGain(), 2, [{ t: 0.1, dur: 0.2, kind: 'motor' }], voices, 0.3);
+  assert.deepEqual(ctx.starts, []);
+});
+
+test('seeking keeps real remainders and cues starting at the boundary', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  audio.schedule(out, 2, [
+    { t: 0.1, kind: 'drone', dur: 0.2 + 1 / 44100 },
+    { t: 0.3, kind: 'blip' },
+    { t: 0.3, kind: 'drone', dur: 0.1 },
+  ], voices, 0.3);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].at, 2);
+  assert.ok(Math.abs(calls[0].dur - 1 / 44100) < 1e-15);
+  assert.deepEqual(calls[1], { kind: 'blip', at: 2, dur: undefined });
+  assert.deepEqual(calls[2], { kind: 'drone', at: 2, dur: 0.1 });
+});
+
 test('schedule rejects unknown voices with a clear error', () => {
   const out = new FakeAudioContext().createGain();
   assert.throws(() => audio.schedule(out, 0, [{ t: 0, kind: 'nope' }], {}), /Unknown voice "nope"/);
@@ -52,6 +74,27 @@ test('encodeWav writes a valid 16-bit stereo header and clamps samples', () => {
   assert.equal(sample(1, 1), Math.trunc(-0.5 * 0x7fff));
 });
 
+test('offline WAV length rounds up only for genuine partial samples', async () => {
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  for (const [seconds, sampleRate, frames] of [
+    [0.07, 44100, 3087],
+    [0.017, 48000, 816],
+    [0.070001, 44100, 3088],
+    [0.069999, 44100, 3087],
+  ]) {
+    const wav = Buffer.from(await audio.renderWavBase64(seconds, [], {}, sampleRate), 'base64');
+    assert.equal(wav.readUInt32LE(40), frames * 4);
+    assert.equal(wav.length, 44 + frames * 4);
+  }
+});
+
 test('LivePlayer stays silent until toggled on', () => {
   const { calls, voices } = recorder();
   const player = new audio.LivePlayer(voices);
@@ -73,4 +116,58 @@ test('encodeWav duplicates a mono AudioBuffer into both stereo channels', () => 
   assert.equal(buf.readUInt32LE(40), 12);
   assert.deepEqual(Array.from({ length: 6 }, (_, i) => buf.readInt16LE(44 + i * 2)),
     [16383, 16383, -32767, -32767, 0, 0]);
+});
+
+test('an unknown voice leaves the whole schedule silent', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  assert.throws(() => audio.schedule(out, 2, [
+    { t: 0, kind: 'blip' },
+    { t: 1, kind: 'missing' },
+  ], voices), /Unknown voice "missing"/);
+  assert.deepEqual(calls, []);
+  audio.schedule(out, 2, [{ t: 0, kind: 'blip' }], voices);
+  assert.deepEqual(calls, [{ kind: 'blip', at: 2, dur: undefined }]);
+});
+
+test('LivePlayer keeps the current bus when a replacement voice is unknown', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const timers = [];
+  const { audio: liveAudio } = loadScripts(['audio.js'], {
+    AudioContext,
+    setTimeout: (fn) => timers.push(fn),
+  }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
+  const playing = player.bus;
+  assert.throws(() => player.play([{ t: 0, kind: 'missing' }]), /Unknown voice "missing"/);
+  assert.equal(player.bus === playing, true);
+  assert.equal(timers.length, 0);
+  assert.equal(calls.length, 1);
+  player.play([{ t: 0, kind: 'drone' }]);
+  assert.notEqual(player.bus, playing);
+  assert.equal(timers.length, 1);
+  assert.equal(calls.at(-1).kind, 'drone');
+});
+
+test('an invalid first toggle leaves playback off and a corrected toggle starts it', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const { audio: liveAudio } = loadScripts(['audio.js'], { AudioContext, setTimeout() {} }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  assert.throws(() => player.toggle([{ t: 0, kind: 'missing' }]), /Unknown voice "missing"/);
+  assert.equal(player.on, false);
+  assert.equal(player.ctx, null);
+  assert.equal(player.bus, null);
+  assert.deepEqual(calls, []);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
+  assert.equal(calls.length, 1);
+  assert.ok(player.bus);
+  assert.equal(player.toggle([{ t: 0, kind: 'missing' }]), false);
+  assert.equal(player.bus, null);
 });
