@@ -36,3 +36,13 @@ test('CLI preserves help and no-argument exit codes', () => {
     assert.equal(result.stderr, '');
   }
 });
+
+for (const flag of ['page', 'root', 'chrome']) {
+  test(`CLI rejects an explicitly empty --${flag} path`, () => {
+    const result = run(flag === 'page' ? ['--page='] : ['--page', 'missing-fixture.html', `--${flag}=`]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr,
+      `stillmotion: --${flag} needs a non-empty path\nRun stillmotion --help for usage.\n`);
+  });
+}

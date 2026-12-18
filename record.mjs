@@ -46,9 +46,19 @@ const opt = parseCliArgs({
     help: { type: 'boolean', short: 'h' },
   },
 });
-if (opt.help || !opt.page) {
+if (opt.help) {
   console.log(USAGE);
-  process.exit(opt.help ? 0 : 1);
+  process.exit(0);
+}
+for (const flag of ['page', 'root', 'chrome']) {
+  if (opt[flag] === '') {
+    console.error(`stillmotion: --${flag} needs a non-empty path\nRun stillmotion --help for usage.`);
+    process.exit(1);
+  }
+}
+if (opt.page === undefined) {
+  console.log(USAGE);
+  process.exit(1);
 }
 
 const fps = Number(opt.fps ?? 30);
