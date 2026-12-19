@@ -147,6 +147,12 @@ test('LivePlayer keeps the current bus when a replacement voice is unknown', () 
   assert.equal(player.bus === playing, true);
   assert.equal(timers.length, 0);
   assert.equal(calls.length, 1);
+  // An authored voice table can contain metadata instead of a voice function.
+  voices.metadata = { label: 'soft' };
+  assert.throws(() => player.play([{ t: 0, kind: 'metadata' }]), /Voice "metadata" must be a function/);
+  assert.equal(player.bus, playing);
+  assert.equal(timers.length, 0);
+  assert.equal(calls.length, 1);
   player.play([{ t: 0, kind: 'drone' }]);
   assert.notEqual(player.bus, playing);
   assert.equal(timers.length, 1);

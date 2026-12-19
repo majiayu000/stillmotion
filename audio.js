@@ -42,7 +42,9 @@
 
   function validateVoices(cues, voices) {
     for (const c of cues) {
-      if (!voices[c.kind]) throw new Error(`Unknown voice "${c.kind}"`);
+      const voice = voices[c.kind];
+      if (!voice) throw new Error(`Unknown voice "${c.kind}"`);
+      if (typeof voice !== 'function') throw new TypeError(`Voice "${c.kind}" must be a function`);
     }
   }
 
