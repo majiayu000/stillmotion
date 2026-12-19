@@ -31,8 +31,11 @@
       renderAt(t) {
         const ready = update(t);
         // Keep synchronous draws synchronous, but let the recorder await async work.
-        if (ready && typeof ready.then === 'function') {
-          return Promise.resolve(ready).then(() => seek(svg, t));
+        const then = ready?.then;
+        if (typeof then === 'function') {
+          // Assimilate the method we already read, retaining its original receiver.
+          return Promise.resolve({ then: (resolve, reject) => Reflect.apply(then, ready, [resolve, reject]) })
+            .then(() => seek(svg, t));
         }
         seek(svg, t);
       },
