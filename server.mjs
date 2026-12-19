@@ -13,7 +13,7 @@ const MIME = {
 export function resolveInside(root, urlPath) {
   const file = path.resolve(root, `.${decodeURIComponent(urlPath)}`);
   const rel = path.relative(root, file);
-  return rel.startsWith('..') || path.isAbsolute(rel) ? null : file;
+  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? null : file;
 }
 
 // Resolves to { server, origin } once listening on a random free port

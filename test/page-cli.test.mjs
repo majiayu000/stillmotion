@@ -11,7 +11,7 @@ test('CLI reports missing and non-file pages before launching Chrome', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-page-test-'));
   try {
     mkdirSync(path.join(dir, 'directory.html'));
-    for (const page of ['absent.html', 'directory.html']) {
+    for (const page of ['absent.html', '..draft.html', 'directory.html']) {
       const result = spawnSync(process.execPath, [
         cli, '--page', page, '--root', '.', '--chrome', './nonexistent-synthetic-chromium',
       ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
