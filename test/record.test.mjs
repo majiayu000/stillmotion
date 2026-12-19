@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, writeFrame, duration = 100 } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100 } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -21,7 +21,10 @@ function record(audio, { pageError, writeFrame, duration = 100 } = {}) {
     documentElement: { classList: { add() {} } },
   };
   const sandbox = loadScripts(['capture.js'], { document });
-  sandbox.Stillmotion.installCapture({ duration, update: (t) => state.frames.push(t), audio });
+  sandbox.Stillmotion.installCapture({ duration, update: (t) => {
+    state.frames.push(t);
+    if (updateError) state.onPageError(updateError);
+  }, audio });
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport() {},
@@ -169,6 +172,24 @@ test('recorder publishes only completed encodes without page errors', async () =
   assert.deepEqual(good.state.published, [[target, out]]);
   assert.equal(good.state.stagingRemoved, true);
 });
+
+for (const phase of ['update', 'screenshot']) {
+  test(`recorder stops on the first page error during ${phase}`, async () => {
+    const error = new Error('synthetic page error');
+    let writes = 0;
+    const { state, finished } = record(undefined, {
+      [phase === 'update' ? 'updateError' : 'pageError']: error,
+      writeFrame() { writes++; return true; },
+    });
+    await assert.rejects(finished, actual => actual === error);
+    assert.deepEqual(state.frames, [0]);
+    assert.equal(state.screenshots, phase === 'update' ? 0 : 1);
+    assert.equal(writes, 0);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  });
+}
 
 for (const mode of ['exit', 'pipe error']) {
   test(`recorder stops waiting for drain on an encoder ${mode}`, async () => {
