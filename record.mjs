@@ -184,7 +184,9 @@ try {
   const t0 = Date.now();
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);
+    if (pageErrors.length) throw pageErrors[0];
     const png = await page.screenshot({ type: 'png' });
+    if (pageErrors.length) throw pageErrors[0];
     signal.throwIfAborted();
     if (!ff.stdin.write(png)) {
       try {
