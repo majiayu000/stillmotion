@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -40,7 +40,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
     AbortController, Buffer, once, path,
     console: { log() {} },
     process: { platform: 'linux', stdout: { write: (value) => state.progress.push(value) } },
-    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(width === undefined ? [] : ['--width', String(width)]), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
+    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(out === undefined ? [] : ['--out', out]), ...(width === undefined ? [] : ['--width', String(width)]), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
@@ -303,5 +303,16 @@ test('recorder keeps the first frame for durations below ffmpeg time resolution'
     const { args } = state.encoders[0];
     assert.equal(args[args.indexOf('-t') + 1], expected);
     assert.equal(state.published.length, 1);
+  }
+});
+
+
+test('suffixless output defaults to MP4 without changing named formats', async () => {
+  for (const [out, expected] of [['clip', ['-f', 'mp4']], ['clip.mp4', []], ['clip.mkv', []]]) {
+    const {state, finished} = record(undefined, {out});
+    await finished;
+    const args = state.encoders[0].args;
+    assert.deepEqual(args.slice(args.indexOf('+faststart') + 1, -1), expected);
+    assert.equal(path.basename(state.published[0][1]), out);
   }
 });

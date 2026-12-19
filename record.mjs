@@ -153,7 +153,7 @@ try {
   }
 
   // Stage next to the destination so a failed frame or page error cannot
-  // replace an existing export. Preserve the suffix for ffmpeg's format detection.
+  // replace an existing export. Preserve any suffix for ffmpeg's format detection.
   outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   const pending = path.join(outputDir, path.basename(out));
   // FFmpeg parses timestamps to microseconds and rejects scientific notation.
@@ -165,7 +165,8 @@ try {
     ...(hasAudio ? ['-i', wav] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-    '-t', encoderDuration, '-movflags', '+faststart', pending,
+    '-t', encoderDuration, '-movflags', '+faststart',
+    ...(path.extname(pending) ? [] : ['-f', 'mp4']), pending,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
