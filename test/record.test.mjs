@@ -219,3 +219,12 @@ test('recorder rejects invalid capture duration before audio, frames or encoding
     assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
   }
 });
+
+test('recorder sends the initial frame for a positive sub-half-frame capture', async () => {
+  const { state, finished } = record(undefined, { duration: 10 });
+  await finished;
+  assert.deepEqual(state.frames, [0]);
+  assert.equal(state.screenshots, 1);
+  const { args } = state.encoders[0];
+  assert.equal(args[args.indexOf('-t') + 1], '0.01');
+});

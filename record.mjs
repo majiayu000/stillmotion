@@ -179,7 +179,8 @@ try {
 
   // Compare in seconds: 0.58 * 25 rounds just below 14.5 in floating point.
   const wholeFrames = Math.floor(durationSec * fps);
-  const frames = durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames;
+  // The image pipe needs a frame even when the positive interval rounds to zero.
+  const frames = Math.max(1, durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames);
   const t0 = Date.now();
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);
