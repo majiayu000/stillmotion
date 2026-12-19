@@ -116,3 +116,25 @@ test('synchronous updates still seek immediately and throw synchronously', () =>
   assert.throws(() => page.sandbox.capture.renderAt(300), /sync failure/);
   assert.deepEqual(page.svgCalls, ['pause', 0.1]);
 });
+
+test('renderAt reads an asynchronous update thenable once and preserves its receiver', async () => {
+  const page = fakePage('?capture=1');
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  const result = {
+    get then() {
+      assert.equal(++reads, 1, 'then must not be read twice');
+      return function (resolve, reject) {
+        assert.equal(this, result);
+        pending.promise.then(resolve, reject);
+      };
+    },
+  };
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update: () => result });
+  const frame = page.sandbox.capture.renderAt(250);
+  assert.deepEqual(page.svgCalls, []);
+  pending.resolve();
+  await frame;
+  assert.equal(reads, 1);
+  assert.deepEqual(page.svgCalls, ['pause', 0.25]);
+});
