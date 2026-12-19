@@ -40,3 +40,29 @@ test('older browsers still encode both channels and preserve standard base64 pad
   assert.deepEqual([...Buffer.from(result, 'base64').subarray(44)], [255, 127, 1, 128, 1, 128, 255, 127]);
   assert.deepEqual(legacy.calls, { direct: 0, binary: 1 });
 });
+
+test('mono WAV reads and quantizes each sample once while duplicating exact PCM bytes', () => {
+  const length = 8193;
+  const samples = Float32Array.from({ length }, (_, i) => [-2, -0.5, 0, 0.5, 2, NaN][i % 6]);
+  let reads = 0, clamps = 0;
+  const mono = new Proxy(samples, {
+    get(target, key) {
+      reads++;
+      return target[key];
+    },
+  });
+  const { audio } = loadScripts(['audio.js'], {
+    Math: { max: Math.max, min(...args) { clamps++; return Math.min(...args); } },
+  }).Stillmotion;
+  const encode = (numberOfChannels, getChannelData) =>
+    audio.encodeWav({ sampleRate: 48000, length, numberOfChannels, getChannelData });
+  const result = encode(1, (channel) => {
+    assert.equal(channel, 0);
+    return mono;
+  });
+  assert.equal(reads, length);
+  assert.equal(clamps, length);
+  clamps = 0;
+  assert.equal(result, encode(2, () => samples));
+  assert.equal(clamps, length * 2);
+});
