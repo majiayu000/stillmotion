@@ -129,6 +129,9 @@ try {
   }
 
   const totalMs = await page.evaluate(() => capture.duration);
+  if (!Number.isFinite(totalMs) || totalMs <= 0) {
+    throw new Error('capture.duration must be a positive finite number of milliseconds');
+  }
   const durationMs = secondsMs === undefined ? totalMs : Math.min(secondsMs, totalMs);
 
   const durationSec = durationMs / 1000;
