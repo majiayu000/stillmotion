@@ -136,8 +136,8 @@ stillmotion --page <file.html> [options]
   --root <dir>      directory served over http (default: parent of the page's directory)
   --out <file>      output MP4 (default: out.mp4)
   --fps <n>         frames per second (default: 30)
-  --width <px>      video width (default: 1920)
-  --height <px>     video height (default: width × 9/16)
+  --width <px>      even video width (default: 1920)
+  --height <px>     even video height (default: width × 9/16 rounded to even)
   --seconds <n>     record only the first n seconds
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
 ```

@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -27,7 +27,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
   }, audio });
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
-    async setViewport() {},
+    async setViewport(v) { state.viewport = v; },
     async goto() {},
     async evaluate(fn, arg) { return fn(arg); },
     async screenshot() {
@@ -40,7 +40,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
     AbortController, Buffer, once, path,
     console: { log() {} },
     process: { platform: 'linux', stdout: { write: (value) => state.progress.push(value) } },
-    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
+    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(width === undefined ? [] : ['--width', String(width)]), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
@@ -279,4 +279,13 @@ test('recorder accepts a short prefix of a long authored timeline', async () => 
   await finished;
   assert.deepEqual(state.frames, [0, 1000 / 30]);
   assert.equal(state.published.length, 1);
+});
+
+test('recorder derives an even height compatible with the MP4 encoder', async () => {
+  for (const [width, height] of [[1920, 1080], [320, 180], [250, 140], [2, 2]]) {
+    const { state, finished } = record(undefined, { width });
+    await finished;
+    assert.equal(state.viewport.width, width);
+    assert.equal(state.viewport.height, height);
+  }
 });
