@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
 for (const [flag, value] of [
   ['fps', 'NaN'], ['fps', '0'], ['width', '10.5'], ['width', '0'],
-  ['height', ''], ['height', '-1'], ['seconds', 'Infinity'],
+  ['width', '251'], ['height', '141'], ['height', ''], ['height', '-1'], ['seconds', 'Infinity'],
   ['seconds', '1e308'], ['seconds', '0'],
 ]) {
   test(`CLI rejects invalid --${flag} ${JSON.stringify(value)} before launching Chrome`, () => {

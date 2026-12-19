@@ -17,8 +17,8 @@ const USAGE = `Usage: stillmotion --page <file.html> [options]
   --root <dir>      directory served over http (default: parent of the page's directory)
   --out <file>      output MP4 (default: out.mp4)
   --fps <n>         frames per second (default: 30)
-  --width <px>      video width (default: 1920)
-  --height <px>     video height (default: width × 9/16)
+  --width <px>      even video width (default: 1920)
+  --height <px>     even video height (default: width × 9/16 rounded to even)
   --seconds <n>     record only the first n seconds
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
   -h, --help        show this help`;
@@ -63,7 +63,7 @@ if (opt.page === undefined) {
 
 const fps = Number(opt.fps ?? 30);
 const width = Number(opt.width ?? 1920);
-const height = opt.height === undefined ? Math.max(1, Math.round(width * (9 / 16))) : Number(opt.height);
+const height = opt.height === undefined ? Math.max(2, 2 * Math.round(width * (9 / 32))) : Number(opt.height);
 const secondsMs = opt.seconds === undefined ? undefined : Number(opt.seconds) * 1000;
 function requireNumber(flag, valid, expected) {
   if (!valid) {
@@ -72,8 +72,9 @@ function requireNumber(flag, valid, expected) {
   }
 }
 requireNumber('fps', Number.isFinite(fps) && fps > 0, 'a positive finite number');
-requireNumber('width', Number.isSafeInteger(width) && width > 0, 'a positive integer');
-requireNumber('height', Number.isSafeInteger(height) && height > 0, 'a positive integer');
+// libx264 with yuv420p requires even dimensions. Fail before rendering.
+requireNumber('width', Number.isSafeInteger(width) && width > 0 && width % 2 === 0, 'a positive even integer');
+requireNumber('height', Number.isSafeInteger(height) && height > 0 && height % 2 === 0, 'a positive even integer');
 requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) && secondsMs > 0),
   'a positive finite duration in seconds');
 const pagePath = path.resolve(opt.page);
