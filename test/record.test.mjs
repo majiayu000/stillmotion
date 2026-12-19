@@ -289,3 +289,19 @@ test('recorder derives an even height compatible with the MP4 encoder', async ()
     assert.equal(state.viewport.height, height);
   }
 });
+
+test('recorder keeps the first frame for durations below ffmpeg time resolution', async () => {
+  for (const [options, expected] of [
+    [{ duration: 0.0001 }, '1us'],
+    [{ duration: 100, seconds: 1e-7 }, '1us'],
+    [{ duration: 0.001 }, '0.000001'],
+    [{ duration: 0.01 }, '0.00001'],
+  ]) {
+    const { state, finished } = record(undefined, options);
+    await finished;
+    assert.deepEqual(state.frames, [0]);
+    const { args } = state.encoders[0];
+    assert.equal(args[args.indexOf('-t') + 1], expected);
+    assert.equal(state.published.length, 1);
+  }
+});

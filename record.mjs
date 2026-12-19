@@ -153,13 +153,16 @@ try {
   // replace an existing export. Preserve the suffix for ffmpeg's format detection.
   outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   const pending = path.join(outputDir, path.basename(out));
+  // FFmpeg parses timestamps to microseconds and rejects scientific notation.
+  const encoderDuration = durationSec < 1e-6 ? '1us' : String(durationSec);
+
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
     ...(hasAudio ? ['-i', wav] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
-    '-t', String(durationSec), '-movflags', '+faststart', pending,
+    '-t', encoderDuration, '-movflags', '+faststart', pending,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
