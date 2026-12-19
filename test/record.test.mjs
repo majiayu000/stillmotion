@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30 } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -40,7 +40,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
     AbortController, Buffer, once, path,
     console: { log() {} },
     process: { platform: 'linux', stdout: { write: (value) => state.progress.push(value) } },
-    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps)] }),
+    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
@@ -262,3 +262,21 @@ for (const [fps, expected] of [[29.97, [0, 30, 60]], [30, [0, 30, 60]], [0.5, [0
     assert.equal(state.published.length, 1);
   });
 }
+
+test('recorder rejects an unrepresentable frame count before audio or encoding', async () => {
+  for (const [duration, fps] of [[1e20, 30], [1e308, 1e308]]) {
+    const { state, finished } = record(() => assert.fail('audio should not render'), { duration, fps });
+    await assert.rejects(finished, /frame count exceeds the safe integer range/);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.frames, []);
+    assert.deepEqual(state.published, []);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  }
+});
+
+test('recorder accepts a short prefix of a long authored timeline', async () => {
+  const { state, finished } = record(undefined, { duration: 1e20, seconds: 0.05, fps: 30 });
+  await finished;
+  assert.deepEqual(state.frames, [0, 1000 / 30]);
+  assert.equal(state.published.length, 1);
+});
