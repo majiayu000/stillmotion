@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, writeFrame } = {}) {
+function record(audio, { pageError, writeFrame, duration = 100 } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -21,7 +21,7 @@ function record(audio, { pageError, writeFrame } = {}) {
     documentElement: { classList: { add() {} } },
   };
   const sandbox = loadScripts(['capture.js'], { document });
-  sandbox.Stillmotion.installCapture({ duration: 100, update: (t) => state.frames.push(t), audio });
+  sandbox.Stillmotion.installCapture({ duration, update: (t) => state.frames.push(t), audio });
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport() {},
@@ -206,4 +206,16 @@ test('recorder resumes after a normal drain and publishes once', async () => {
   await finished;
   assert.equal(state.screenshots, 3);
   assert.equal(state.published.length, 1);
+});
+
+
+test('recorder rejects invalid capture duration before audio, frames or encoding', async () => {
+  for (const duration of [0, -100, NaN, Infinity, '100']) {
+    const { state, finished } = record(() => assert.fail('audio should not render'), { duration });
+    await assert.rejects(finished, /capture.duration must be a positive finite number of milliseconds/);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.frames, []);
+    assert.deepEqual(state.published, []);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  }
 });
