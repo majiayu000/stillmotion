@@ -135,6 +135,13 @@ try {
   const durationMs = secondsMs === undefined ? totalMs : Math.min(secondsMs, totalMs);
 
   const durationSec = durationMs / 1000;
+  // Compare in seconds: 0.58 * 25 rounds just below 14.5 in floating point.
+  const wholeFrames = Math.floor(durationSec * fps);
+  // The image pipe needs a frame even when the positive interval rounds to zero.
+  const frames = Math.max(1, durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames);
+  if (!Number.isSafeInteger(frames)) {
+    throw new Error('Recording frame count exceeds the safe integer range; reduce --fps or --seconds');
+  }
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
   if (hasAudio) {
@@ -177,10 +184,6 @@ try {
     await finished.catch(() => {});
   };
 
-  // Compare in seconds: 0.58 * 25 rounds just below 14.5 in floating point.
-  const wholeFrames = Math.floor(durationSec * fps);
-  // The image pipe needs a frame even when the positive interval rounds to zero.
-  const frames = Math.max(1, durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames);
   const t0 = Date.now();
   let previousProgressSecond = -1;
   for (let f = 0; f < frames; f++) {
