@@ -154,9 +154,10 @@
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
+    tracks.forEach(({ cues }) => validateVoices(cues, voices));
     const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
-    tracks.forEach(({ base, cues }) => schedule(master, base, cues, voices));
+    tracks.forEach(({ base, cues }) => scheduleValidated(master, base, cues, voices, 0));
     return encodeWav(await oc.startRendering());
   }
 

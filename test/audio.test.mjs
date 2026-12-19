@@ -177,3 +177,25 @@ test('an invalid first toggle leaves playback off and a corrected toggle starts 
   assert.equal(player.toggle([{ t: 0, kind: 'missing' }]), false);
   assert.equal(player.bus, null);
 });
+
+test('offline rendering validates every track before scheduling any voice', async () => {
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  const { calls, voices } = recorder();
+  const first = { base: 0, cues: [{ t: 0.01, kind: 'blip' }] };
+  await assert.rejects(audio.renderWavBase64(0.1, [
+    first, { base: 0.05, cues: [{ t: 0.01, kind: 'unknown' }] },
+  ], voices, 8000), /Unknown voice "unknown"/);
+  assert.deepEqual(calls, []);
+  const wav = Buffer.from(await audio.renderWavBase64(0.1, [
+    first, { base: 0.05, cues: [{ t: 0.01, kind: 'drone' }] },
+  ], voices, 8000), 'base64');
+  assert.deepEqual(calls.map(({ kind, at }) => [kind, at]), [['blip', 0.01], ['drone', 0.05 + 0.01]]);
+  assert.equal(wav.readUInt32LE(40), 800 * 4);
+});
