@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,29 @@ test('CLI reports missing and non-file pages before launching Chrome', () => {
       assert.match(result.stderr, /^stillmotion: --page must name an existing file/);
       assert.doesNotMatch(result.stderr, /Browser was not found|Error:/);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI explains a mismatched recording root without a stack trace', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-root-test-'));
+  try {
+    mkdirSync(path.join(dir, 'site'));
+    writeFileSync(path.join(dir, 'demo.html'), '<!doctype html><title>Demo</title>');
+    const run = (page) => spawnSync(process.execPath, [
+      cli, '--page', page, '--root', 'site', '--chrome', './nonexistent-synthetic-chromium',
+    ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+    const mismatched = run('demo.html');
+    assert.equal(mismatched.error, undefined);
+    assert.equal(mismatched.status, 1);
+    assert.equal(mismatched.stderr.trim(), `stillmotion: --page must be inside --root (${path.join(realpathSync(dir), 'site')})`);
+
+    const matched = run('site/absent.html');
+    assert.equal(matched.error, undefined);
+    assert.equal(matched.status, 1);
+    assert.equal(matched.stderr.trim(), 'stillmotion: --page must name an existing file');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

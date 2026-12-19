@@ -96,7 +96,10 @@ if (existingOutput?.isDirectory()) {
   process.exit(1);
 }
 const relPage = path.relative(root, pagePath);
-if (relPage === '..' || relPage.startsWith(`..${path.sep}`) || path.isAbsolute(relPage)) throw new Error(`--page must be inside --root (${root})`);
+if (relPage === '..' || relPage.startsWith(`..${path.sep}`) || path.isAbsolute(relPage)) {
+  console.error(`stillmotion: --page must be inside --root (${root})`);
+  process.exit(1);
+}
 
 const pageInfo = await stat(pagePath).catch((error) => {
   if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
