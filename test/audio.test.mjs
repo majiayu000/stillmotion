@@ -199,3 +199,25 @@ test('offline rendering validates every track before scheduling any voice', asyn
   assert.deepEqual(calls.map(({ kind, at }) => [kind, at]), [['blip', 0.01], ['drone', 0.05 + 0.01]]);
   assert.equal(wav.readUInt32LE(40), 800 * 4);
 });
+
+test('a throwing replacement voice does not stop the active bus', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const timers = [];
+  const { audio: liveAudio } = loadScripts(['audio.js'], {
+    AudioContext, setTimeout: (fn) => timers.push(fn),
+  }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  player.toggle([{ t: 0, kind: 'blip' }]);
+  const playing = player.bus;
+  voices.broken = () => { throw new Error('cannot schedule this cue'); };
+  assert.throws(() => player.play([{ t: 0, kind: 'broken' }]), /cannot schedule this cue/);
+  assert.equal(player.bus === playing, true);
+  assert.equal(timers.length, 0);
+  player.play([{ t: 0, kind: 'drone' }]);
+  assert.notEqual(player.bus, playing);
+  assert.equal(timers.length, 1);
+  assert.deepEqual(calls.map(({ kind }) => kind), ['blip', 'drone']);
+});

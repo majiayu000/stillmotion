@@ -94,10 +94,11 @@
       this.#playValidated(cues, from);
     }
     #playValidated(cues, from) {
+      const next = this.ctx.createGain();
+      scheduleValidated(next, this.ctx.currentTime + 0.02, cues, this.voices, from);
+      next.connect(this.master);
       this.stop();
-      this.bus = this.ctx.createGain();
-      this.bus.connect(this.master);
-      scheduleValidated(this.bus, this.ctx.currentTime + 0.02, cues, this.voices, from);
+      this.bus = next;
     }
     stop() {
       if (!this.bus) return;
