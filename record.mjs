@@ -182,6 +182,7 @@ try {
   // The image pipe needs a frame even when the positive interval rounds to zero.
   const frames = Math.max(1, durationSec >= (wholeFrames + 0.5) / fps ? wholeFrames + 1 : wholeFrames);
   const t0 = Date.now();
+  let previousProgressSecond = -1;
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);
     if (pageErrors.length) throw pageErrors[0];
@@ -195,7 +196,12 @@ try {
         throw signal.reason ?? error;
       }
     }
-    if (f % fps === 0) process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
+    // Report the first frame at or after each timeline second, also at fractional rates.
+    const progressSecond = Math.floor(f / fps);
+    if (progressSecond > previousProgressSecond) {
+      previousProgressSecond = progressSecond;
+      process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
+    }
   }
   ff.stdin.end();
   const code = await finished;

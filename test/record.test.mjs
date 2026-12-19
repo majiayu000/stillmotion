@@ -13,8 +13,8 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100 } = {}) {
-  const state = { writes: [], encoders: [], frames: [], screenshots: 0, closed: [], published: [] };
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30 } = {}) {
+  const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
     getAnimations: () => [],
@@ -39,8 +39,8 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100 } = 
   Object.assign(sandbox, {
     AbortController, Buffer, once, path,
     console: { log() {} },
-    process: { platform: 'linux', stdout: { write() {} } },
-    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.'] }),
+    process: { platform: 'linux', stdout: { write: (value) => state.progress.push(value) } },
+    parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps)] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
@@ -249,3 +249,16 @@ test('recorder sends the initial frame for a positive sub-half-frame capture', a
   const { args } = state.encoders[0];
   assert.equal(args[args.indexOf('-t') + 1], '0.01');
 });
+
+for (const [fps, expected] of [[29.97, [0, 30, 60]], [30, [0, 30, 60]], [0.5, [0, 1, 2]]]) {
+  test(`recorder reports progress at crossed timeline seconds at ${fps} fps`, async () => {
+    const duration = fps < 1 ? 6200 : 2200;
+    const { state, finished } = record(undefined, { duration, fps });
+    await finished;
+    const frames = Math.round(duration * fps / 1000);
+    assert.deepEqual(state.progress.map(line => /^\r(\d+)\/(\d+) frames, \d+s elapsed$/.exec(line)?.slice(1)),
+      expected.map(frame => [String(frame), String(frames)]));
+    assert.deepEqual(state.frames, Array.from({ length: frames }, (_, f) => f * 1000 / fps));
+    assert.equal(state.published.length, 1);
+  });
+}
