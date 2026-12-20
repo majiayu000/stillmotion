@@ -316,3 +316,16 @@ test('suffixless output defaults to MP4 without changing named formats', async (
     assert.equal(path.basename(state.published[0][1]), out);
   }
 });
+
+test('a page error during soundtrack rendering stops before writing audio or encoding', async () => {
+  const audioError = new Error('soundtrack page error');
+  const { state, finished } = record(async () => {
+    state.onPageError(audioError);
+    return Buffer.from('synthetic WAV').toString('base64');
+  });
+  await assert.rejects(finished, (actual) => actual === audioError);
+  assert.equal(state.writes.length, 0);
+  assert.equal(state.encoders.length, 0);
+  assert.equal(state.screenshots, 0);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
