@@ -236,3 +236,24 @@ test('a failed first voice leaves playback off and permits retry', () => {
   assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
   assert.deepEqual(calls.map(({ kind }) => kind), ['blip']);
 });
+
+test('live playback uses the voice returned by its preflight lookup', () => {
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  let reads = 0;
+  const calls = [];
+  const voices = {
+    get blip() {
+      if (++reads > 1) throw new Error('voice is created once per cue');
+      return function (_ctx, _out, _at, cue) {
+        calls.push([this === voices, cue.label]);
+      };
+    },
+  };
+  const { audio } = loadScripts(['audio.js'], { AudioContext }).Stillmotion;
+  const player = new audio.LivePlayer(voices);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip', label: 'intro' }]), true);
+  assert.deepEqual(calls, [[true, 'intro']]);
+  assert.equal(reads, 1);
+});
