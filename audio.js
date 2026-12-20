@@ -40,23 +40,23 @@
     return src;
   }
 
-  function validateVoices(cues, voices) {
-    for (const c of cues) {
+  function resolveCues(cues, voices) {
+    return Array.from(cues, (c) => {
       const voice = voices[c.kind];
       if (!voice) throw new Error(`Unknown voice "${c.kind}"`);
       if (typeof voice !== 'function') throw new TypeError(`Voice "${c.kind}" must be a function`);
-    }
+      return [c, voice];
+    });
   }
 
   // Schedule cues starting `from` seconds into the track. Sustained cues that already began are trimmed.
   function schedule(out, base, cues, voices, from = 0) {
-    validateVoices(cues, voices);
-    scheduleValidated(out, base, cues, voices, from);
+    scheduleResolved(out, base, resolveCues(cues, voices), voices, from);
   }
 
-  function scheduleValidated(out, base, cues, voices, from) {
+  function scheduleResolved(out, base, resolved, voices, from) {
     const ctx = out.context;
-    for (const c of cues) {
+    for (const [c, voice] of resolved) {
       if (c.dur) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
         // must not fire the voice again with a fresh release tail.
@@ -65,9 +65,9 @@
         const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(c.t), c.dur);
         if (dur <= 0 || (elapsed > 0 && dur <= roundoff)) continue;
         const delay = Math.max(0, c.t - from);
-        voices[c.kind](ctx, out, base + delay, { ...c, dur });
+        Reflect.apply(voice, voices, [ctx, out, base + delay, { ...c, dur }]);
       } else if (c.t >= from) {
-        voices[c.kind](ctx, out, base + (c.t - from), c);
+        Reflect.apply(voice, voices, [ctx, out, base + (c.t - from), c]);
       }
     }
   }
@@ -90,12 +90,11 @@
     }
     play(cues, from = 0) {
       if (!this.on) return;
-      validateVoices(cues, this.voices);
-      this.#playValidated(cues, from);
+      this.#playResolved(resolveCues(cues, this.voices), from);
     }
-    #playValidated(cues, from) {
+    #playResolved(resolved, from) {
       const next = this.ctx.createGain();
-      scheduleValidated(next, this.ctx.currentTime + 0.02, cues, this.voices, from);
+      scheduleResolved(next, this.ctx.currentTime + 0.02, resolved, this.voices, from);
       next.connect(this.master);
       this.stop();
       this.bus = next;
@@ -108,14 +107,14 @@
       this.bus = null;
     }
     toggle(cues, from = 0) {
-      if (!this.on) validateVoices(cues, this.voices);
+      const resolved = this.on ? null : resolveCues(cues, this.voices);
       if (!this.ctx) {
         this.ctx = new AudioContext();
         this.master = makeMaster(this.ctx);
       }
       if (!this.on) {
         this.ctx.resume();
-        this.#playValidated(cues, from);
+        this.#playResolved(resolved, from);
         this.on = true;
       } else {
         this.on = false;
@@ -156,10 +155,10 @@
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
-    tracks.forEach(({ cues }) => validateVoices(cues, voices));
+    const resolvedTracks = tracks.map(({ base, cues }) => [base, resolveCues(cues, voices)]);
     const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
-    tracks.forEach(({ base, cues }) => scheduleValidated(master, base, cues, voices, 0));
+    resolvedTracks.forEach(([base, resolved]) => scheduleResolved(master, base, resolved, voices, 0));
     return encodeWav(await oc.startRendering());
   }
 
