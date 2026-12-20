@@ -149,7 +149,9 @@ try {
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
   if (hasAudio) {
-    await writeFile(wav, Buffer.from(await page.evaluate(() => capture.audioWav()), 'base64'));
+    const audioBase64 = await page.evaluate(() => capture.audioWav());
+    if (pageErrors.length) throw pageErrors[0];
+    await writeFile(wav, Buffer.from(audioBase64, 'base64'));
   }
 
   // Stage next to the destination so a failed frame or page error cannot
