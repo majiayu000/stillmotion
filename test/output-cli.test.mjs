@@ -10,8 +10,8 @@ test('CLI rejects an output directory before launching Chrome', () => {
   const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
   const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-output-test-'));
   try {
-    for (const value of ['', 'existing output']) {
-      if (value) mkdirSync(path.join(dir, value));
+    for (const value of ['.', 'existing output']) {
+      if (value !== '.') mkdirSync(path.join(dir, value));
       const result = spawnSync(process.execPath, [
         cli, '--page', 'fixture.html', '--root', '.', '--chrome',
         './nonexistent-synthetic-chromium', `--out=${value}`,
