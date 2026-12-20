@@ -138,3 +138,21 @@ test('renderAt reads an asynchronous update thenable once and preserves its rece
   assert.equal(reads, 1);
   assert.deepEqual(page.svgCalls, ['pause', 0.25]);
 });
+
+test('renderAt rejects a non-finite clock before changing the page', () => {
+  const page = fakePage('?capture=1');
+  const updates = [];
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, update: (t) => updates.push(t), svg: page.svg });
+  const animation = page.anim();
+  page.animations.push(animation);
+  for (const time of [NaN, Infinity, -Infinity]) {
+    assert.throws(() => page.sandbox.capture.renderAt(time), /renderAt time must be a finite number/);
+  }
+  assert.deepEqual(updates, []);
+  assert.deepEqual(page.svgCalls, []);
+  assert.equal(animation.currentTime, null);
+  page.sandbox.capture.renderAt(250);
+  assert.deepEqual(updates, [250]);
+  assert.equal(animation.currentTime, 0);
+  assert.deepEqual(page.svgCalls, ['pause', 0.25]);
+});
