@@ -29,6 +29,17 @@ test('schedule trims sustained cues that already started and drops finished ones
   ]);
 });
 
+test('zero-length sustained cues stay silent without suppressing instant cues', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  audio.schedule(out, 0, [
+    { t: 0, kind: 'drone', dur: 0 },
+    { t: 1, kind: 'drone', dur: 0 },
+    { t: 2, kind: 'blip' },
+  ], voices);
+  assert.deepEqual(calls, [{ kind: 'blip', at: 2, dur: undefined }]);
+});
+
 test('seeking to a decimal cue end does not restart the motor tail', () => {
   const { voices } = loadScripts(['audio.js', 'voices.js']).Stillmotion;
   const ctx = new FakeAudioContext();
