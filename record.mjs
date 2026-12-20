@@ -232,7 +232,10 @@ try {
     await browser?.close();
   } finally {
     server.close();
-    if (outputDir) await rm(outputDir, { recursive: true, force: true });
-    if (tmp) await rm(tmp, { recursive: true, force: true });
+    try {
+      if (outputDir) await rm(outputDir, { recursive: true, force: true });
+    } finally {
+      if (tmp) await rm(tmp, { recursive: true, force: true });
+    }
   }
 }
