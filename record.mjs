@@ -50,7 +50,7 @@ if (opt.help) {
   console.log(USAGE);
   process.exit(0);
 }
-for (const flag of ['page', 'root', 'chrome']) {
+for (const flag of ['page', 'root', 'chrome', 'out']) {
   if (opt[flag] === '') {
     console.error(`stillmotion: --${flag} needs a non-empty path\nRun stillmotion --help for usage.`);
     process.exit(1);
