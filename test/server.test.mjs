@@ -66,3 +66,22 @@ test('static server recognizes uppercase module suffixes and common asset extens
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('static server labels video and soundtrack assets for recording pages', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-mime-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    for (const [file, type] of [
+      ['background.MP4', 'video/mp4'],
+      ['overlay.webm', 'video/webm'],
+      ['soundtrack.WAV', 'audio/wav'],
+      ['unknown.asset', 'application/octet-stream'],
+    ]) {
+      await writeFile(path.join(dir, file), 'fixture');
+      assert.deepEqual(await get(origin, '/' + file), { status: 200, type, body: 'fixture' }, file);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
