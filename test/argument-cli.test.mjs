@@ -46,3 +46,17 @@ for (const flag of ['page', 'root', 'chrome', 'out']) {
       `stillmotion: --${flag} needs a non-empty path\nRun stillmotion --help for usage.\n`);
   });
 }
+
+for (const [flag, args] of [
+  ['--page', ['--page', 'first.html', '--page=second.html']],
+  ['--out', ['--page=fixture.html', '--out=first.mp4', '--out', 'second.mp4']],
+  ['--fps', ['--page=fixture.html', '--fps=24', '--fps=30']],
+]) {
+  test(`CLI rejects duplicate scalar option ${flag}`, () => {
+    const result = run(args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr,
+      `stillmotion: ${flag} may only be supplied once\nRun stillmotion --help for usage.\n`);
+  });
+}

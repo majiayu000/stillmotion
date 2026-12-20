@@ -24,13 +24,24 @@ const USAGE = `Usage: stillmotion --page <file.html> [options]
   -h, --help        show this help`;
 
 function parseCliArgs(options) {
+  let parsed;
   try {
-    return parseArgs(options).values;
+    parsed = parseArgs({ ...options, tokens: true });
   } catch (error) {
     if (!error.code?.startsWith('ERR_PARSE_ARGS_')) throw error;
     console.error(`stillmotion: ${error.message}\nRun stillmotion --help for usage.`);
     process.exit(1);
   }
+  const seen = new Set();
+  for (const token of parsed.tokens) {
+    if (token.kind !== 'option' || options.options[token.name].type !== 'string') continue;
+    if (seen.has(token.name)) {
+      console.error(`stillmotion: --${token.name} may only be supplied once\nRun stillmotion --help for usage.`);
+      process.exit(1);
+    }
+    seen.add(token.name);
+  }
+  return parsed.values;
 }
 
 const opt = parseCliArgs({
