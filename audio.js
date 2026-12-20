@@ -113,11 +113,12 @@
         this.ctx = new AudioContext();
         this.master = makeMaster(this.ctx);
       }
-      this.on = !this.on;
-      if (this.on) {
+      if (!this.on) {
         this.ctx.resume();
         this.#playValidated(cues, from);
+        this.on = true;
       } else {
+        this.on = false;
         this.stop();
       }
       return this.on;
