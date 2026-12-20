@@ -268,3 +268,18 @@ test('live playback uses the voice returned by its preflight lookup', () => {
   assert.deepEqual(calls, [[true, 'intro']]);
   assert.equal(reads, 1);
 });
+
+test('schedule diagnoses non-finite cue timing before starting any voices', () => {
+  for (const [bad, message] of [
+    [{ t: NaN }, /Cue 2: t must be a finite number/],
+    [{ t: Infinity }, /Cue 2: t must be a finite number/],
+    [{ t: 1, dur: Infinity }, /Cue 2: dur must be a finite number/],
+  ]) {
+    const { calls, voices } = recorder();
+    const out = new FakeAudioContext().createGain();
+    assert.throws(() => audio.schedule(out, 0, [
+      { t: 0, kind: 'blip' }, { ...bad, kind: 'drone' },
+    ], voices), message);
+    assert.deepEqual(calls, []);
+  }
+});

@@ -41,7 +41,9 @@
   }
 
   function resolveCues(cues, voices) {
-    return Array.from(cues, (c) => {
+    return Array.from(cues, (c, index) => {
+      if (!Number.isFinite(c.t)) throw new TypeError(`Cue ${index + 1}: t must be a finite number`);
+      if (c.dur != null && !Number.isFinite(c.dur)) throw new TypeError(`Cue ${index + 1}: dur must be a finite number`);
       const voice = voices[c.kind];
       if (!voice) throw new Error(`Unknown voice "${c.kind}"`);
       if (typeof voice !== 'function') throw new TypeError(`Voice "${c.kind}" must be a function`);
