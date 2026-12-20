@@ -88,7 +88,7 @@ for (const failure of ['launch', 'mkdtemp']) {
     const sandbox = {
       path,
       process: { platform: 'linux' },
-      parseArgs: () => ({ values: { page: 'fixture.html', root: '.', out: 'out.mp4' } }),
+      parseArgs: () => ({ tokens: [], values: { page: 'fixture.html', root: '.', out: 'out.mp4' } }),
       startStaticServer: async () => ({ server: { close: () => closed.push('server') } }),
       puppeteer: {
         async launch() {
