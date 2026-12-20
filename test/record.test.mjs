@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out, encoderSignal } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -69,7 +69,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
       ff.kill = () => { ff.exitCode = 1; ff.emit('close', 1); };
       ff.stdin = Object.assign(new EventEmitter(), {
         write: () => writeFrame ? writeFrame(ff) : true,
-        end: () => ff.emit('close', 0),
+        end: () => ff.emit('close', encoderSignal ? null : 0, encoderSignal),
         destroy() {},
       });
       return ff;
@@ -328,4 +328,12 @@ test('a page error during soundtrack rendering stops before writing audio or enc
   assert.equal(state.encoders.length, 0);
   assert.equal(state.screenshots, 0);
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
+test('recorder explains a signal exit after sending the final frame', async () => {
+  const { state, finished } = record(undefined, { encoderSignal: 'SIGTERM' });
+  await assert.rejects(finished, /ffmpeg terminated by signal SIGTERM/);
+  assert.equal(state.screenshots, 3);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
 });

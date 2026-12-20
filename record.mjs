@@ -173,7 +173,7 @@ try {
   // Attach rejection handlers immediately, even while evaluating frames.
   const finished = new Promise((resolve, reject) => {
     ff.once('error', (e) => reject(new Error(`Could not start ffmpeg: ${e.message}`)));
-    ff.once('close', resolve);
+    ff.once('close', (code, exitSignal) => resolve({ code, exitSignal }));
   });
   // A closed pipe may never emit drain. Cancel only the active wait, without
   // retaining a promise handler for each frame until the encoder exits.
@@ -184,8 +184,10 @@ try {
     pipeError ??= error;
     writing.abort(error);
   });
+  const exitMessage = ({ code, exitSignal }) => exitSignal
+    ? `ffmpeg terminated by signal ${exitSignal}` : `ffmpeg exited with code ${code}`;
   finished.then(
-    (code) => writing.abort(new Error(`ffmpeg exited with code ${code} while recording`)),
+    (result) => writing.abort(new Error(`${exitMessage(result)} while recording`)),
     (error) => writing.abort(error),
   );
   abortEncoder = async () => {
@@ -217,9 +219,9 @@ try {
     }
   }
   ff.stdin.end();
-  const code = await finished;
+  const result = await finished;
   abortEncoder = undefined;
-  if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
+  if (result.code !== 0) throw new Error(exitMessage(result));
   if (pipeError) throw pipeError;
   if (pageErrors.length) throw pageErrors[0];
   await rename(pending, out);
