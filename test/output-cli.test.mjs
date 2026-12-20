@@ -46,3 +46,28 @@ for (const output of ['missing/nested/output.mp4', 'ordinary-file/output.mp4']) 
     }
   });
 }
+
+test('CLI does not normalize an output directory suffix into a filename', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-output-suffix-test-'));
+  try {
+    const filename = 'ordinary.mp4';
+    writeFileSync(path.join(dir, filename), '');
+    for (const separator of new Set(['/', path.sep])) {
+      const result = spawnSync(process.execPath, [
+        cli, '--page', 'absent.html', '--root', '.', `--out=${filename}${separator}`,
+      ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^stillmotion: --out must name a file, not a directory/);
+    }
+    const control = spawnSync(process.execPath, [
+      cli, '--page', 'absent.html', '--root', '.', `--out=${filename}`,
+    ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+    assert.equal(control.error, undefined);
+    assert.equal(control.status, 1);
+    assert.match(control.stderr, /^stillmotion: --page must name an existing file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

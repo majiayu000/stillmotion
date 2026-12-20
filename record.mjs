@@ -79,6 +79,11 @@ requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) 
   'a positive finite duration in seconds');
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
+// Preserve the caller's directory intent before path.resolve strips the final separator.
+if (opt.out.endsWith('/') || opt.out.endsWith(path.sep)) {
+  console.error('stillmotion: --out must name a file, not a directory');
+  process.exit(1);
+}
 const out = path.resolve(opt.out);
 const outputParent = path.dirname(out);
 const parentInfo = await stat(outputParent).catch((error) => {
