@@ -221,3 +221,18 @@ test('a throwing replacement voice does not stop the active bus', () => {
   assert.equal(timers.length, 1);
   assert.deepEqual(calls.map(({ kind }) => kind), ['blip', 'drone']);
 });
+
+test('a failed first voice leaves playback off and permits retry', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const { audio } = loadScripts(['audio.js'], { AudioContext }).Stillmotion;
+  const player = new audio.LivePlayer(voices);
+  voices.broken = () => { throw new Error('cannot schedule this cue'); };
+  assert.throws(() => player.toggle([{ t: 0, kind: 'broken' }]), /cannot schedule this cue/);
+  assert.equal(player.on, false);
+  assert.equal(player.bus, null);
+  assert.equal(player.toggle([{ t: 0, kind: 'blip' }]), true);
+  assert.deepEqual(calls.map(({ kind }) => kind), ['blip']);
+});
