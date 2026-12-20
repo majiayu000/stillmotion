@@ -57,7 +57,7 @@
   function scheduleResolved(out, base, resolved, voices, from) {
     const ctx = out.context;
     for (const [c, voice] of resolved) {
-      if (c.dur) {
+      if (c.dur != null) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
         // must not fire the voice again with a fresh release tail.
         const elapsed = Math.max(0, from - c.t);
