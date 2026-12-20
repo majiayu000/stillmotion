@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out, encoderSignal } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -53,7 +53,10 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
     rename: async (from, to) => state.published.push([from, to]),
     writeFile: async (file, bytes) => state.writes.push({ file, bytes }),
     rm: async (dir) => {
-      if (path.basename(dir) === '.stillmotion-export-test') state.stagingRemoved = true;
+      if (path.basename(dir) === '.stillmotion-export-test') {
+        if (stagedCleanupError) throw stagedCleanupError;
+        state.stagingRemoved = true;
+      }
       else state.closed.push('tmp');
     },
     startStaticServer: async () => ({
@@ -336,4 +339,11 @@ test('recorder explains a signal exit after sending the final frame', async () =
   assert.equal(state.screenshots, 3);
   assert.deepEqual(state.published, []);
   assert.equal(state.stagingRemoved, true);
+});
+
+test('recorder attempts workspace cleanup when staging cleanup fails', async () => {
+  const error = new Error('synthetic staging cleanup failure');
+  const { state, finished } = record(undefined, { stagedCleanupError: error });
+  await assert.rejects(finished, (actual) => actual === error);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
