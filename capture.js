@@ -29,6 +29,7 @@
     window.capture = {
       duration,
       renderAt(t) {
+        if (!Number.isFinite(t)) throw new TypeError('renderAt time must be a finite number');
         const ready = update(t);
         // Keep synchronous draws synchronous, but let the recorder await async work.
         const then = ready?.then;
