@@ -356,3 +356,21 @@ test('offline WAV diagnoses invalid sample rates before constructing a context',
   await audio.renderWavBase64(0.01, [], {}, 48000);
   assert.deepEqual(rates, [48000]);
 });
+
+test('LivePlayer rejects nonfinite seek offsets without replacing audio', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const { audio: liveAudio } = loadScripts(['audio.js'], { AudioContext }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  const cues = [{ t: 0, kind: 'drone', dur: 1 }];
+  assert.throws(() => player.toggle(cues, NaN), /Schedule from must be a finite number/);
+  assert.equal(player.ctx, null);
+  assert.equal(player.toggle(cues, 0.5), true);
+  assert.equal(calls[0].dur, 0.5);
+  const playing = player.bus;
+  assert.throws(() => player.play(cues, Infinity), /Schedule from must be a finite number/);
+  assert.equal(player.bus, playing);
+  assert.equal(calls.length, 1);
+});

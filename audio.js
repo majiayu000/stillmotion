@@ -94,6 +94,7 @@
     }
     play(cues, from = 0) {
       if (!this.on) return;
+      if (!Number.isFinite(from)) throw new TypeError("Schedule from must be a finite number");
       this.#playResolved(resolveCues(cues, this.voices), from);
     }
     #playResolved(resolved, from) {
@@ -111,6 +112,7 @@
       this.bus = null;
     }
     toggle(cues, from = 0) {
+      if (!this.on && !Number.isFinite(from)) throw new TypeError("Schedule from must be a finite number");
       const resolved = this.on ? null : resolveCues(cues, this.voices);
       if (!this.ctx) {
         this.ctx = new AudioContext();
