@@ -77,6 +77,9 @@ test('static server labels video and soundtrack assets for recording pages', asy
       ['background.MP4', 'video/mp4'],
       ['overlay.webm', 'video/webm'],
       ['soundtrack.WAV', 'audio/wav'],
+      ['music.MP3', 'audio/mpeg'],
+      ['narration.m4a', 'audio/mp4'],
+      ['master.FLAC', 'audio/flac'],
       ['unknown.asset', 'application/octet-stream'],
     ]) {
       await writeFile(path.join(dir, file), 'fixture');
