@@ -10,7 +10,8 @@ const MIME = {
   '.avif': 'image/avif', '.gif': 'image/gif',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav',
 
-  '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.wasm': 'application/wasm',
 };
 
 export function resolveInside(root, urlPath) {
