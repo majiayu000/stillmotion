@@ -88,6 +88,11 @@ requireNumber('width', Number.isSafeInteger(width) && width > 0 && width % 2 ===
 requireNumber('height', Number.isSafeInteger(height) && height > 0 && height % 2 === 0, 'a positive even integer');
 requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) && secondsMs > 0),
   'a positive finite duration in seconds');
+// Preserve a trailing separator: path.resolve would turn a directory spelling into a file.
+if (opt.page.endsWith('/') || opt.page.endsWith(path.sep)) {
+  console.error('stillmotion: --page must name an existing file');
+  process.exit(1);
+}
 const pagePath = path.resolve(opt.page);
 const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
 // Preserve the caller's directory intent before path.resolve strips the final separator.
