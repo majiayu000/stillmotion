@@ -311,3 +311,28 @@ test('offline WAV rejects invalid durations before constructing an audio context
   }
   assert.equal(contexts, 0);
 });
+
+test('offline WAV rejects non-finite track offsets before rendering', async () => {
+  let contexts = 0;
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      contexts++;
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  const cue = { t: 0, kind: 'tone' };
+  const offsets = [];
+  const voices = { tone: (_ctx, _out, at) => offsets.push(at) };
+  for (const base of [NaN, Infinity, -Infinity]) {
+    await assert.rejects(audio.renderWavBase64(0.01, [{ base: 0, cues: [cue] }, { base, cues: [cue] }], voices),
+      /track 2: base must be a finite number/i);
+  }
+  assert.equal(contexts, 0);
+  assert.deepEqual(offsets, []);
+  await audio.renderWavBase64(0.01, [{ base: -0.001, cues: [cue] }, { base: 0, cues: [cue] }], voices);
+  assert.equal(contexts, 1);
+  assert.deepEqual(offsets, [-0.001, 0]);
+});
