@@ -336,3 +336,23 @@ test('offline WAV rejects non-finite track offsets before rendering', async () =
   assert.equal(contexts, 1);
   assert.deepEqual(offsets, [-0.001, 0]);
 });
+
+test('offline WAV diagnoses invalid sample rates before constructing a context', async () => {
+  const rates = [];
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, _length, sampleRate) {
+      super(sampleRate);
+      rates.push(sampleRate);
+      this.buffer = this.createBuffer(channels, 1, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  for (const rate of [0, -1, NaN, Infinity, '48000']) {
+    await assert.rejects(audio.renderWavBase64(0.01, [], {}, rate),
+      /WAV sample rate must be a positive finite number/);
+  }
+  assert.deepEqual(rates, []);
+  await audio.renderWavBase64(0.01, [], {}, 48000);
+  assert.deepEqual(rates, [48000]);
+});
