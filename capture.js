@@ -24,6 +24,8 @@
   // duration: total length in ms; update(t): advance the page's own state to virtual time t (ms);
   // svg: optional root <svg> with SMIL animations; audio(): resolves to a base64 WAV of the whole timeline
   function installCapture({ duration, update, svg, audio }) {
+    if (typeof update !== 'function') throw new TypeError('capture.update must be a function');
+
     const seek = createSeek();
     document.documentElement.classList.add('capture');
     window.capture = {

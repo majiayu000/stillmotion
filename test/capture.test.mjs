@@ -156,3 +156,16 @@ test('renderAt rejects a non-finite clock before changing the page', () => {
   assert.equal(animation.currentTime, 0);
   assert.deepEqual(page.svgCalls, ['pause', 0.25]);
 });
+
+test('capture installation rejects a nonfunction update without changing page state', () => {
+  const page = fakePage('?capture=1');
+  const install = page.sandbox.Stillmotion.installCapture;
+  assert.throws(() => install({ duration: 1000 }), /capture.update must be a function/);
+  assert.equal(page.sandbox.capture, undefined);
+  assert.equal(page.classes.has('capture'), false);
+
+  install({ duration: 1000, update() {} });
+  const installed = page.sandbox.capture;
+  assert.throws(() => install({ duration: 1000, update: 'draw' }), /capture.update must be a function/);
+  assert.equal(page.sandbox.capture, installed);
+});
