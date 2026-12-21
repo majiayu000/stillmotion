@@ -155,6 +155,7 @@
 
   // tracks: [{ base: start second, cues }] — rendered offline in one pass
   async function renderWavBase64(totalSec, tracks, voices, sr = 44100) {
+    if (!Number.isFinite(totalSec) || totalSec <= 0) throw new TypeError('WAV duration must be a positive finite number of seconds');
     // Keep partial samples, but don't add a whole sample when the product
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);

@@ -294,3 +294,20 @@ test('schedule rejects non-finite base and seek offsets before invoking voices',
   }
   assert.deepEqual(calls, []);
 });
+
+test('offline WAV rejects invalid durations before constructing an audio context', async () => {
+  let contexts = 0;
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, _length, sampleRate) {
+      super(sampleRate);
+      contexts++;
+      this.buffer = this.createBuffer(channels, 1, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  for (const duration of [0, -1, NaN, Infinity, '0.1']) {
+    await assert.rejects(audio.renderWavBase64(duration, [], {}), /duration must be a positive finite number/);
+  }
+  assert.equal(contexts, 0);
+});
