@@ -160,7 +160,10 @@
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
-    const resolvedTracks = tracks.map(({ base, cues }) => [base, resolveCues(cues, voices)]);
+    const resolvedTracks = tracks.map(({ base, cues }, index) => {
+      if (!Number.isFinite(base)) throw new TypeError(`Track ${index + 1}: base must be a finite number`);
+      return [base, resolveCues(cues, voices)];
+    });
     const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
     resolvedTracks.forEach(([base, resolved]) => scheduleResolved(master, base, resolved, voices, 0));
