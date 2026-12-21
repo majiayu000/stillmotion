@@ -55,6 +55,8 @@ test('static server recognizes uppercase module suffixes and common asset extens
       ['..draft.html', 'text/html'],
       ['photo.JPEG', 'image/jpeg'],
       ['graphic.webp', 'image/webp'],
+      ['portrait.AVIF', 'image/avif'],
+      ['animation.gif', 'image/gif'],
       ['font.woff', 'font/woff'],
       ['unknown.asset', 'application/octet-stream'],
     ]) {
