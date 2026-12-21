@@ -47,3 +47,22 @@ test('CLI explains a mismatched recording root without a stack trace', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CLI preserves directory intent in a page path with a trailing separator', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-page-suffix-'));
+  try {
+    writeFileSync(path.join(dir, 'fixture.html'), '<!doctype html>');
+    for (const separator of new Set(['/', path.sep])) {
+      const result = spawnSync(process.execPath, [
+        cli, '--page', `fixture.html${separator}`, '--root', '.',
+        '--chrome', './nonexistent-synthetic-chromium',
+      ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr.trim(), 'stillmotion: --page must name an existing file');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
