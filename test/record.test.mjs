@@ -21,10 +21,12 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
     documentElement: { classList: { add() {} } },
   };
   const sandbox = loadScripts(['capture.js'], { document });
-  sandbox.Stillmotion.installCapture({ duration, update: (t) => {
+  sandbox.Stillmotion.installCapture({ duration: 100, update: (t) => {
     state.frames.push(t);
     if (updateError) state.onPageError(updateError);
   }, audio });
+  // Pages can supply duration independently of the helper contract.
+  sandbox.capture.duration = duration;
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport(v) { state.viewport = v; },

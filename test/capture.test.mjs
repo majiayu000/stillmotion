@@ -169,3 +169,18 @@ test('capture installation rejects a nonfunction update without changing page st
   assert.throws(() => install({ duration: 1000, update: 'draw' }), /capture.update must be a function/);
   assert.equal(page.sandbox.capture, installed);
 });
+
+test('installCapture rejects invalid durations without replacing an existing capture', () => {
+  const page = fakePage('?capture=1');
+  const install = (duration) => page.sandbox.Stillmotion.installCapture({ duration, update() {} });
+
+  for (const duration of [undefined, 0, -1, Infinity, NaN, '1000']) {
+    assert.throws(() => install(duration), /duration must be a positive finite number/);
+  }
+  assert.ok(!page.classes.has('capture'));
+  install(0.5);
+  const original = page.sandbox.capture;
+  assert.equal(original.duration, 0.5);
+  assert.throws(() => install(0), /duration must be a positive finite number/);
+  assert.equal(page.sandbox.capture, original);
+});

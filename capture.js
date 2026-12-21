@@ -25,6 +25,8 @@
   // svg: optional root <svg> with SMIL animations; audio(): resolves to a base64 WAV of the whole timeline
   function installCapture({ duration, update, svg, audio }) {
     if (typeof update !== 'function') throw new TypeError('capture.update must be a function');
+    if (!Number.isFinite(duration) || duration <= 0) throw new TypeError('capture.duration must be a positive finite number of milliseconds');
+
 
     const seek = createSeek();
     document.documentElement.classList.add('capture');
