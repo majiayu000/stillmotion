@@ -53,6 +53,8 @@
 
   // Schedule cues starting `from` seconds into the track. Sustained cues that already began are trimmed.
   function schedule(out, base, cues, voices, from = 0) {
+    if (!Number.isFinite(base)) throw new TypeError("Schedule base must be a finite number");
+    if (!Number.isFinite(from)) throw new TypeError("Schedule from must be a finite number");
     scheduleResolved(out, base, resolveCues(cues, voices), voices, from);
   }
 

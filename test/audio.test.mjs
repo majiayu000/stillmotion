@@ -283,3 +283,14 @@ test('schedule diagnoses non-finite cue timing before starting any voices', () =
     assert.deepEqual(calls, []);
   }
 });
+
+test('schedule rejects non-finite base and seek offsets before invoking voices', () => {
+  const { calls, voices } = recorder();
+  const out = new FakeAudioContext().createGain();
+  const cues = [{ t: 1, dur: 2, kind: 'drone' }];
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    assert.throws(() => audio.schedule(out, bad, cues, voices), /base must be a finite number/);
+    assert.throws(() => audio.schedule(out, 0, cues, voices, bad), /from must be a finite number/);
+  }
+  assert.deepEqual(calls, []);
+});
