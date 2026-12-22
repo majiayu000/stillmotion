@@ -349,3 +349,25 @@ test('recorder attempts workspace cleanup when staging cleanup fails', async () 
   await assert.rejects(finished, (actual) => actual === error);
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
+
+for (const asynchronous of [false, true]) {
+  test(`recorder skips unnecessary frame work after a ${asynchronous ? 'scheduled' : 'synchronous'} pipe error`, async () => {
+    const error = new Error('synthetic pipe failure with no backpressure');
+    let writes = 0;
+    const { state, finished } = record(undefined, {
+      writeFrame(ff) {
+        writes++;
+        const fail = () => ff.stdin.emit('error', error);
+        if (asynchronous) queueMicrotask(fail);
+        else fail();
+        return true;
+      },
+    });
+    await assert.rejects(finished, actual => actual === error);
+    assert.equal(writes, 1);
+    assert.equal(state.screenshots, 1);
+    assert.deepEqual(state.frames, asynchronous ? [0, 1000 / 30] : [0]);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+  });
+}
