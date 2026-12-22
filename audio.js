@@ -163,6 +163,10 @@
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
+    // Stereo PCM uses four bytes per frame, plus 36 in the RIFF chunk size.
+    if (length > Math.floor((0xffffffff - 36) / 4)) {
+      throw new RangeError('WAV frame count exceeds the RIFF size limit');
+    }
     const resolvedTracks = tracks.map(({ base, cues }, index) => {
       if (!Number.isFinite(base)) throw new TypeError(`Track ${index + 1}: base must be a finite number`);
       return [base, resolveCues(cues, voices)];
