@@ -374,3 +374,24 @@ test('LivePlayer rejects nonfinite seek offsets without replacing audio', () => 
   assert.equal(player.bus, playing);
   assert.equal(calls.length, 1);
 });
+
+test('offline WAV rejects frame counts that cannot fit the RIFF size field', async () => {
+  const lengths = [];
+  class ObservedOfflineContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      lengths.push(length);
+      this.buffer = this.createBuffer(channels, 1, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { Stillmotion: { audio } } = loadScripts(['audio.js'], { OfflineAudioContext: ObservedOfflineContext });
+  const maxFrames = Math.floor((0xffffffff - 36) / 4);
+  await assert.rejects(audio.renderWavBase64((maxFrames + 1) / 8000, [], {}, 8000),
+    /WAV frame count exceeds the RIFF size limit/);
+  await assert.rejects(audio.renderWavBase64(Number.MAX_VALUE, [], {}, 8000),
+    /WAV frame count exceeds the RIFF size limit/);
+  assert.deepEqual(lengths, []);
+  await audio.renderWavBase64(maxFrames / 8000, [], {}, 8000);
+  assert.deepEqual(lengths, [maxFrames]);
+});
