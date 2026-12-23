@@ -70,8 +70,14 @@
         if (dur <= 0 || (elapsed > 0 && dur <= roundoff)) continue;
         const delay = Math.max(0, c.t - from);
         Reflect.apply(voice, voices, [ctx, out, base + delay, { ...c, dur }]);
-      } else if (c.t >= from) {
-        Reflect.apply(voice, voices, [ctx, out, base + (c.t - from), c]);
+      } else {
+        // A computed seek time and a decimal cue start may differ by a
+        // rounding residue. Treat the onset as current, but skip real past cues.
+        const delay = c.t - from;
+        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(c.t));
+        if (delay >= -roundoff) {
+          Reflect.apply(voice, voices, [ctx, out, base + Math.max(0, delay), c]);
+        }
       }
     }
   }

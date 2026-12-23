@@ -395,3 +395,23 @@ test('offline WAV rejects frame counts that cannot fit the RIFF size field', asy
   await audio.renderWavBase64(maxFrames / 8000, [], {}, 8000);
   assert.deepEqual(lengths, [maxFrames]);
 });
+
+test('live seek preserves a one-shot cue at an equivalent decimal boundary', () => {
+  const { calls, voices } = recorder();
+  class AudioContext extends FakeAudioContext {
+    resume() {}
+  }
+  const { audio: liveAudio } = loadScripts(['audio.js'], {
+    AudioContext, setTimeout() {},
+  }).Stillmotion;
+  const player = new liveAudio.LivePlayer(voices);
+  const from = 0.1 + 0.2;
+  assert.equal(player.toggle([
+    { t: 0.3 - 1 / 44100, kind: 'blip' }, // genuinely in the past
+    { t: 0.3, kind: 'blip' }, // arithmetically the same seek time
+    { t: 0.3 + 1 / 44100, kind: 'blip' }, // genuinely in the future
+  ], from), true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].at, 0.02);
+  assert.ok(Math.abs(calls[1].at - (0.02 + 1 / 44100)) < 1e-15);
+});
