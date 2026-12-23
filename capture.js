@@ -8,6 +8,7 @@
   function createSeek() {
     const born = new WeakMap();
     let hasPausedAnimations = false;
+    let hasPausedSvg = false;
 
     function seekAnimations(t, existingOnly = false) {
       for (const a of document.getAnimations()) {
@@ -22,16 +23,19 @@
     }
 
     return {
-      beforeUpdate(t) {
+      beforeUpdate(svg, t) {
         // Retargeted CSS transitions must start at this frame's interpolated
         // value, not the value frozen for the previous screenshot.
         if (hasPausedAnimations) seekAnimations(t, true);
+        // Authored drawing can sample the already-paused SMIL geometry.
+        if (svg && hasPausedSvg) svg.setCurrentTime(t / 1000);
       },
       afterUpdate(svg, t) {
         seekAnimations(t);
         if (svg) {
           svg.pauseAnimations();
           svg.setCurrentTime(t / 1000);
+          hasPausedSvg = true;
         }
       },
     };
@@ -51,7 +55,7 @@
       duration,
       renderAt(t) {
         if (!Number.isFinite(t)) throw new TypeError('renderAt time must be a finite number');
-        seek.beforeUpdate(t);
+        seek.beforeUpdate(svg, t);
         const ready = update(t);
         // Keep synchronous draws synchronous, but let the recorder await async work.
         const then = ready?.then;
