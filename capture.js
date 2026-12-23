@@ -30,6 +30,11 @@
         // Authored drawing can sample the already-paused SMIL geometry.
         if (svg && hasPausedSvg) svg.setCurrentTime(t / 1000);
       },
+      duringUpdate(t) {
+        // Async drawing may start finite CSS animations before its first await.
+        // Freeze them now, then discover any later arrivals when work settles.
+        seekAnimations(t);
+      },
       afterUpdate(svg, t) {
         seekAnimations(t);
         if (svg) {
@@ -63,6 +68,7 @@
         // Keep synchronous draws synchronous, but let the recorder await async work.
         const then = ready?.then;
         if (typeof then === 'function') {
+          seek.duringUpdate(t);
           // Assimilate the method we already read, retaining its original receiver.
           return Promise.resolve({ then: (resolve, reject) => Reflect.apply(then, ready, [resolve, reject]) })
             .then(() => seek.afterUpdate(svg, t));

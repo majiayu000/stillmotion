@@ -124,6 +124,25 @@ Stillmotion.installCapture({ duration: 300, update(t) {
 } });
 </script>`);
   record(startup, scratch, path.join(scratch, 'startup.mp4'), true, { seconds: 0.3, frames: 3 });
+  const asyncAnimation = path.join(scratch, 'async-animation.html');
+  await writeFile(asyncAnimation, `<!doctype html>
+<style>
+#box { width:100px; height:32px; background:red }
+#box.go { animation:grow 200ms linear }
+@keyframes grow { from { width:100px } to { width:200px } }
+</style><div id="box"></div><script src="capture.js"></script><script>
+const box = document.getElementById('box');
+Stillmotion.installCapture({ duration:400, async update(t) {
+  if (t === 100) {
+    box.classList.add('go');
+    await new Promise(resolve => setTimeout(resolve, 400));
+  }
+  if (t === 200 && Math.abs(parseFloat(getComputedStyle(box).width) - 150) > 0.1) {
+    throw new Error('Expected async-started animation width 150px; saw ' + getComputedStyle(box).width);
+  }
+} });
+</script>`);
+  record(asyncAnimation, scratch, path.join(scratch, 'async-animation.mp4'), false, { seconds:0.4, frames:4 });
   console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
