@@ -184,3 +184,21 @@ test('installCapture rejects invalid durations without replacing an existing cap
   assert.throws(() => install(0), /duration must be a positive finite number/);
   assert.equal(page.sandbox.capture, original);
 });
+
+test('installCapture rejects a nonfunction soundtrack without replacing the capture', () => {
+  const page = fakePage('?capture=1');
+  const install = (audio) => page.sandbox.Stillmotion.installCapture({ duration: 1000, update() {}, audio });
+  for (const bad of [null, false, '', 42, {}]) {
+    assert.throws(() => install(bad), /capture.audio must be a function when provided/);
+    assert.equal(page.sandbox.capture, undefined);
+    assert.equal(page.classes.has('capture'), false);
+  }
+  install(undefined);
+  const silent = page.sandbox.capture;
+  assert.equal(silent.audioWav, undefined);
+  assert.throws(() => install('soundtrack.wav'), /capture.audio must be a function when provided/);
+  assert.equal(page.sandbox.capture, silent);
+  const soundtrack = () => Promise.resolve('wav');
+  install(soundtrack);
+  assert.equal(page.sandbox.capture.audioWav, soundtrack);
+});
