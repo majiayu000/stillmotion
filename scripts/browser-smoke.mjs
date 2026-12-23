@@ -78,6 +78,26 @@ Stillmotion.installCapture({ duration: 1000, svg, update(t) {
 } });
 </script>`);
   record(smil, scratch, path.join(scratch, 'smil.mp4'), false);
+  // A computed seek point can differ from an authored decimal cue by one
+  // floating-point step. It must still render the audible cue, not silence.
+  await copyFile(path.join(root, 'audio.js'), path.join(scratch, 'audio.js'));
+  await copyFile(path.join(root, 'voices.js'), path.join(scratch, 'voices.js'));
+  const seekAudio = path.join(scratch, 'seek-audio.html');
+  await writeFile(seekAudio, `<!doctype html>
+<script src="capture.js"></script><script src="audio.js"></script><script src="voices.js"></script><script>
+Stillmotion.installCapture({ duration: 100, update() {}, async audio() {
+  const ctx = new OfflineAudioContext(1, 4410, 44100);
+  const out = ctx.createGain();
+  out.connect(ctx.destination);
+  Stillmotion.audio.schedule(out, 0, [{ t: 0.3, kind: 'click' }], Stillmotion.voices, 0.1 + 0.2);
+  const rendered = await ctx.startRendering();
+  const peak = Math.max(...rendered.getChannelData(0).map(Math.abs));
+  if (peak < 0.01) throw new Error('Expected audible click at seek boundary; peak ' + peak);
+  return Stillmotion.audio.encodeWav(rendered);
+} });
+</script>`);
+  record(seekAudio, scratch, path.join(scratch, 'seek-audio.mp4'), true,
+    { seconds: 0.1, frames: 1 });
   console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
