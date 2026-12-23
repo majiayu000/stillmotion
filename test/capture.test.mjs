@@ -268,3 +268,22 @@ test('ordinary playback does not pause SMIL during installation', () => {
   page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update() {} });
   assert.deepEqual(page.svgCalls, []);
 });
+
+test('finite animations started by an async update are frozen while it waits', async () => {
+  const page = fakePage('?capture=1');
+  const pending = Promise.withResolvers();
+  const animation = page.anim();
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, async update(t) {
+    if (t === 200) {
+      page.animations.push(animation);
+      await pending.promise;
+    }
+  } });
+  const frame = page.sandbox.capture.renderAt(200);
+  assert.ok(animation.paused);
+  assert.equal(animation.currentTime, 0);
+  pending.resolve();
+  await frame;
+  await page.sandbox.capture.renderAt(350);
+  assert.equal(animation.currentTime, 150);
+});
