@@ -149,11 +149,14 @@ try {
   await page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   if (pageErrors.length) throw pageErrors[0];
-  if (!(await page.evaluate(() => typeof window.capture?.renderAt === 'function'))) {
+  const hasCapture = await page.evaluate(() => typeof window.capture?.renderAt === 'function');
+  if (pageErrors.length) throw pageErrors[0];
+  if (!hasCapture) {
     throw new Error('Page did not call Stillmotion.installCapture() — see README "Page contract"');
   }
 
   const totalMs = await page.evaluate(() => capture.duration);
+  if (pageErrors.length) throw pageErrors[0];
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
     throw new Error('capture.duration must be a positive finite number of milliseconds');
   }
@@ -169,6 +172,7 @@ try {
   }
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
+  if (pageErrors.length) throw pageErrors[0];
   if (hasAudio) {
     const audioBase64 = await page.evaluate(() => capture.audioWav());
     if (pageErrors.length) throw pageErrors[0];
