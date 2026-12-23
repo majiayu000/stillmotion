@@ -109,3 +109,20 @@ test('static server labels TrueType and OpenType fonts for recording pages', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('static server treats .htm recording pages as HTML documents', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-html-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    const body = '<!doctype html><title>Animation</title>';
+    for (const file of ['scene.htm', 'SCENE.HTM', 'control.html']) {
+      await writeFile(path.join(dir, file), body);
+      assert.deepEqual(await get(origin, '/' + file + '?capture=1'), {
+        status: 200, type: 'text/html', body,
+      }, file);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
