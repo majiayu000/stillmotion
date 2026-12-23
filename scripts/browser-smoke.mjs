@@ -64,6 +64,20 @@ Stillmotion.installCapture({ duration: 1200, update(t) {
 } });
 </script>`);
   record(transition, scratch, path.join(scratch, 'retarget.mp4'), false, { seconds: 1.2, frames: 12 });
+  const smil = path.join(scratch, 'smil.html');
+  await writeFile(smil, `<!doctype html>
+<svg id="scene" xmlns="http://www.w3.org/2000/svg" width="200" height="50">
+<rect id="box" x="0" y="0" width="20" height="20"><animate attributeName="x" from="0" to="100" dur="1s" fill="freeze"/></rect>
+</svg><output id="overlay"></output><script src="capture.js"></script><script>
+const svg = document.getElementById('scene');
+const rect = document.getElementById('box');
+Stillmotion.installCapture({ duration: 1000, svg, update(t) {
+  const x = rect.x.animVal.value;
+  if (t === 500 && Math.abs(x - 50) > 0.01) throw new Error('Expected animated SVG x=50 at 500ms; saw ' + x);
+  document.getElementById('overlay').textContent = x;
+} });
+</script>`);
+  record(smil, scratch, path.join(scratch, 'smil.mp4'), false);
   console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });

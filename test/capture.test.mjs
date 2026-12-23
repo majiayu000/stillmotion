@@ -114,7 +114,8 @@ test('synchronous updates still seek immediately and throw synchronously', () =>
   });
   assert.equal(page.sandbox.capture.renderAt(100), undefined);
   assert.throws(() => page.sandbox.capture.renderAt(300), /sync failure/);
-  assert.deepEqual(page.svgCalls, ['pause', 0.1]);
+  // The already-paused clock advances before a later failing update; no post-update seek occurs.
+  assert.deepEqual(page.svgCalls, ['pause', 0.1, 0.3]);
 });
 
 test('renderAt reads an asynchronous update thenable once and preserves its receiver', async () => {
@@ -220,4 +221,17 @@ test('renderAt advances existing CSS transitions before update can retarget them
   assert.equal(replacement.currentTime, 0);
   page.sandbox.capture.renderAt(700);
   assert.equal(replacement.currentTime, 100);
+});
+
+test('renderAt advances an already paused SVG clock before sampling animated geometry', async () => {
+  const page = fakePage('?capture=1');
+  const seen = [];
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, async update(t) {
+    if (t > 0) seen.push(page.svgCalls.at(-1));
+  } });
+  await page.sandbox.capture.renderAt(0);
+  await page.sandbox.capture.renderAt(400);
+  await page.sandbox.capture.renderAt(500);
+  assert.deepEqual(seen, [0.4, 0.5]);
+  assert.equal(page.svgCalls.at(-1), 0.5);
 });
