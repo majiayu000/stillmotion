@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -28,11 +28,16 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, fps
   // Pages can supply properties independently of the helper contract.
   sandbox.capture.duration = duration;
   sandbox.capture.audioWav = audio;
+  let evaluations = 0;
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport(v) { state.viewport = v; },
     async goto() {},
-    async evaluate(fn, arg) { return fn(arg); },
+    async evaluate(fn, arg) {
+      const result = fn(arg);
+      if (++evaluations === metadataErrorAt) state.onPageError(metadataError);
+      return result;
+    },
     async screenshot() {
       state.screenshots++;
       if (pageError) state.onPageError(pageError);
@@ -371,4 +376,24 @@ for (const asynchronous of [false, true]) {
     assert.deepEqual(state.published, []);
     assert.equal(state.stagingRemoved, true);
   });
+}
+
+for (const metadataErrorAt of [2, 3, 4]) {
+  for (const withAudio of [false, true]) {
+    test(`a page error at capture metadata evaluation ${metadataErrorAt} stops early (audio=${withAudio})`, async () => {
+      const metadataError = new Error('synthetic capture metadata page error');
+      let audioCalls = 0;
+      const audio = withAudio ? () => {
+        audioCalls++;
+        return Buffer.from('synthetic WAV').toString('base64');
+      } : undefined;
+      const { state, finished } = record(audio, { metadataErrorAt, metadataError });
+      await assert.rejects(finished, (actual) => actual === metadataError);
+      assert.equal(audioCalls, 0);
+      assert.deepEqual(state.writes, []);
+      assert.deepEqual(state.encoders, []);
+      assert.deepEqual(state.frames, []);
+      assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+    });
+  }
 }
