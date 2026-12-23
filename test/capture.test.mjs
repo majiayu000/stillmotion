@@ -65,7 +65,7 @@ test('renderAt seeks each animation relative to when it first appeared', () => {
   assert.ok(page.classes.has('capture'));
 });
 
-test('renderAt waits for an async update before seeking new animations and SMIL', async () => {
+test('renderAt waits for an async update before post-update seeking', async () => {
   const page = fakePage('?capture=1');
   const pending = Promise.withResolvers();
   const late = page.anim();
@@ -79,17 +79,17 @@ test('renderAt waits for an async update before seeking new animations and SMIL'
     },
   });
   const frame = page.sandbox.capture.renderAt(200);
-  assert.deepEqual(page.svgCalls, []);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.2]);
   pending.resolve();
   await frame;
   assert.ok(late.paused);
   assert.equal(late.currentTime, 0);
-  assert.deepEqual(page.svgCalls, ['pause', 0.2]);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.2, 'pause', 0.2]);
   await page.sandbox.capture.renderAt(350);
   assert.equal(late.currentTime, 150);
 });
 
-test('renderAt propagates failed updates without seeking a partial frame', async () => {
+test('renderAt propagates failed updates without post-update seeking a partial frame', async () => {
   const page = fakePage('?capture=1');
   const error = new Error('frame not ready');
   const pending = Promise.withResolvers();
@@ -100,7 +100,7 @@ test('renderAt propagates failed updates without seeking a partial frame', async
   assert.equal(typeof frame?.then, 'function');
   pending.reject(error);
   await assert.rejects(frame, err => err === error);
-  assert.deepEqual(page.svgCalls, []);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.3]);
 });
 
 test('synchronous updates still seek immediately and throw synchronously', () => {
@@ -115,7 +115,7 @@ test('synchronous updates still seek immediately and throw synchronously', () =>
   assert.equal(page.sandbox.capture.renderAt(100), undefined);
   assert.throws(() => page.sandbox.capture.renderAt(300), /sync failure/);
   // The already-paused clock advances before a later failing update; no post-update seek occurs.
-  assert.deepEqual(page.svgCalls, ['pause', 0.1, 0.3]);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.1, 'pause', 0.1, 0.3]);
 });
 
 test('renderAt reads an asynchronous update thenable once and preserves its receiver', async () => {
@@ -133,11 +133,11 @@ test('renderAt reads an asynchronous update thenable once and preserves its rece
   };
   page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update: () => result });
   const frame = page.sandbox.capture.renderAt(250);
-  assert.deepEqual(page.svgCalls, []);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.25]);
   pending.resolve();
   await frame;
   assert.equal(reads, 1);
-  assert.deepEqual(page.svgCalls, ['pause', 0.25]);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.25, 'pause', 0.25]);
 });
 
 test('renderAt rejects a non-finite clock before changing the page', () => {
@@ -150,12 +150,12 @@ test('renderAt rejects a non-finite clock before changing the page', () => {
     assert.throws(() => page.sandbox.capture.renderAt(time), /renderAt time must be a finite number/);
   }
   assert.deepEqual(updates, []);
-  assert.deepEqual(page.svgCalls, []);
+  assert.deepEqual(page.svgCalls, ['pause', 0]);
   assert.equal(animation.currentTime, null);
   page.sandbox.capture.renderAt(250);
   assert.deepEqual(updates, [250]);
   assert.equal(animation.currentTime, 0);
-  assert.deepEqual(page.svgCalls, ['pause', 0.25]);
+  assert.deepEqual(page.svgCalls, ['pause', 0, 0.25, 'pause', 0.25]);
 });
 
 test('capture installation rejects a nonfunction update without changing page state', () => {
@@ -247,4 +247,24 @@ test('startup animations stay seekable while the recorder prepares audio', () =>
   page.sandbox.capture.renderAt(0);
   page.sandbox.capture.renderAt(100);
   assert.equal(initial.currentTime, 100);
+});
+
+test('initial SMIL geometry is frozen before audio preparation and sampled at frame zero', () => {
+  const page = fakePage('?capture=1');
+  const seen = [];
+  let clock = 0.4;
+  page.svg.setCurrentTime = (t) => { clock = t; };
+  page.sandbox.Stillmotion.installCapture({
+    duration: 1000, svg: page.svg, update: () => seen.push(clock),
+  });
+  assert.equal(clock, 0);
+  page.sandbox.capture.renderAt(0);
+  page.sandbox.capture.renderAt(500);
+  assert.deepEqual(seen, [0, 0.5]);
+});
+
+test('ordinary playback does not pause SMIL during installation', () => {
+  const page = fakePage('');
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update() {} });
+  assert.deepEqual(page.svgCalls, []);
 });

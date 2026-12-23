@@ -74,7 +74,7 @@ if (isCapture) {
 }
 ```
 
-Previously captured CSS animations and the already-paused SVG/SMIL clock advance to the current virtual time before `update(ms)`, so retargeted transitions and sampled SVG geometry use the current frame. If `update(ms)` returns a promise, the recorder waits for it before seeking new animations and SMIL and taking the screenshot. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
+Capture mode freezes the supplied SVG/SMIL clock at installation, so even the first frame samples the virtual clock rather than elapsed preparation time. Previously captured CSS animations and the already-paused SVG/SMIL clock advance to the current virtual time before `update(ms)`, so retargeted transitions and sampled SVG geometry use the current frame. If `update(ms)` returns a promise, the recorder waits for it before seeking new animations and SMIL and taking the screenshot. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
 
 CSS animations and transitions need nothing extra: each one is paused and seeked to "virtual time minus the moment it first appeared", so animations that start when you toggle a class mid-timeline behave exactly as they do live. While capturing, `<html>` gets a `capture` class you can use to hide interactive controls.
 

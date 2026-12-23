@@ -64,20 +64,27 @@ Stillmotion.installCapture({ duration: 1200, update(t) {
 } });
 </script>`);
   record(transition, scratch, path.join(scratch, 'retarget.mp4'), false, { seconds: 1.2, frames: 12 });
+  await copyFile(path.join(root, 'audio.js'), path.join(scratch, 'audio.js'));
   const smil = path.join(scratch, 'smil.html');
   await writeFile(smil, `<!doctype html>
 <svg id="scene" xmlns="http://www.w3.org/2000/svg" width="200" height="50">
 <rect id="box" x="0" y="0" width="20" height="20"><animate attributeName="x" from="0" to="100" dur="1s" fill="freeze"/></rect>
-</svg><output id="overlay"></output><script src="capture.js"></script><script>
+</svg><output id="overlay"></output><script src="capture.js"></script><script src="audio.js"></script><script>
 const svg = document.getElementById('scene');
 const rect = document.getElementById('box');
 Stillmotion.installCapture({ duration: 1000, svg, update(t) {
   const x = rect.x.animVal.value;
+  if (t === 0 && Math.abs(x) > 0.01) throw new Error('Expected animated SVG x=0 at first frame; saw ' + x);
   if (t === 500 && Math.abs(x - 50) > 0.01) throw new Error('Expected animated SVG x=50 at 500ms; saw ' + x);
   document.getElementById('overlay').textContent = x;
+}, async audio() {
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const ctx = new OfflineAudioContext(1, 44100, 44100);
+  const buffer = await ctx.startRendering();
+  return Stillmotion.audio.encodeWav(buffer);
 } });
 </script>`);
-  record(smil, scratch, path.join(scratch, 'smil.mp4'), false);
+  record(smil, scratch, path.join(scratch, 'smil.mp4'), true);
   // A computed seek point can differ from an authored decimal cue by one
   // floating-point step. It must still render the audible cue, not silence.
   await copyFile(path.join(root, 'audio.js'), path.join(scratch, 'audio.js'));
