@@ -7,17 +7,33 @@
   const isCapture = new URLSearchParams(location.search).has('capture');
   function createSeek() {
     const born = new WeakMap();
+    let hasPausedAnimations = false;
 
-    return (svg, t) => {
+    function seekAnimations(t, existingOnly = false) {
       for (const a of document.getAnimations()) {
-        if (!born.has(a)) born.set(a, t);
+        if (!born.has(a)) {
+          if (existingOnly) continue;
+          born.set(a, t);
+        }
         a.pause();
         a.currentTime = t - born.get(a);
+        hasPausedAnimations = true;
       }
-      if (svg) {
-        svg.pauseAnimations();
-        svg.setCurrentTime(t / 1000);
-      }
+    }
+
+    return {
+      beforeUpdate(t) {
+        // Retargeted CSS transitions must start at this frame's interpolated
+        // value, not the value frozen for the previous screenshot.
+        if (hasPausedAnimations) seekAnimations(t, true);
+      },
+      afterUpdate(svg, t) {
+        seekAnimations(t);
+        if (svg) {
+          svg.pauseAnimations();
+          svg.setCurrentTime(t / 1000);
+        }
+      },
     };
   }
 
@@ -35,15 +51,16 @@
       duration,
       renderAt(t) {
         if (!Number.isFinite(t)) throw new TypeError('renderAt time must be a finite number');
+        seek.beforeUpdate(t);
         const ready = update(t);
         // Keep synchronous draws synchronous, but let the recorder await async work.
         const then = ready?.then;
         if (typeof then === 'function') {
           // Assimilate the method we already read, retaining its original receiver.
           return Promise.resolve({ then: (resolve, reject) => Reflect.apply(then, ready, [resolve, reject]) })
-            .then(() => seek(svg, t));
+            .then(() => seek.afterUpdate(svg, t));
         }
-        seek(svg, t);
+        seek.afterUpdate(svg, t);
       },
       audioWav: audio,
     };
