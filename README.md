@@ -74,7 +74,7 @@ if (isCapture) {
 }
 ```
 
-If `update(ms)` returns a promise, the recorder waits for it before seeking animations and taking the screenshot. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
+Previously captured CSS animations advance to the current virtual time before `update(ms)`, so retargeted transitions start at the correct interpolated value. If `update(ms)` returns a promise, the recorder waits for it before seeking new animations and SMIL and taking the screenshot. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
 
 CSS animations and transitions need nothing extra: each one is paused and seeked to "virtual time minus the moment it first appeared", so animations that start when you toggle a class mid-timeline behave exactly as they do live. While capturing, `<html>` gets a `capture` class you can use to hide interactive controls.
 
@@ -148,7 +148,7 @@ Pages are served from a throwaway local HTTP server on a random port (ES modules
 
 1. Serve `--root` over http and open the page in headless Chrome with `?capture=1`.
 2. Ask the page for its soundtrack and render it with `OfflineAudioContext` into a WAV.
-3. For each frame `n`: call `capture.renderAt(n * 1000 / fps)`, which runs your `update`, pauses and seeks every animation from `document.getAnimations()`, and seeks SMIL; then screenshot.
+3. For each frame `n`: call `capture.renderAt(n * 1000 / fps)`, which advances known CSS animations, runs your `update`, seeks every animation from `document.getAnimations()` and SMIL, then screenshots.
 4. Pipe the PNG frames into ffmpeg and mux them with the WAV (H.264 + AAC, `+faststart`).
 
 ## Limitations

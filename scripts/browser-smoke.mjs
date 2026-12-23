@@ -47,7 +47,24 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
   // An exact half frame rounds up, unlike a clip just below that boundary.
   record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
   record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });
-  console.log('Browser smoke passed: AAC and silent exports, including half-frame rounding.');
+  const transition = path.join(scratch, 'retarget.html');
+  await writeFile(transition, `<!doctype html>
+<style>
+#box { width: 100px; height: 32px; background: red; transition: width 1s linear; }
+#box.wide { width: 200px; }
+</style><div id="box"></div><script src="capture.js"></script><script>
+const box = document.getElementById('box');
+Stillmotion.installCapture({ duration: 1200, update(t) {
+  // Retarget halfway through the original transition. A previous-frame width
+  // of 140px would shorten the reversal by one captured frame.
+  if (t === 600 && getComputedStyle(box).width !== '150px') {
+    throw new Error('Expected width 150px at retarget; saw ' + getComputedStyle(box).width);
+  }
+  box.classList.toggle('wide', t >= 100 && t < 600);
+} });
+</script>`);
+  record(transition, scratch, path.join(scratch, 'retarget.mp4'), false, { seconds: 1.2, frames: 12 });
+  console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

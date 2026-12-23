@@ -202,3 +202,22 @@ test('installCapture rejects a nonfunction soundtrack without replacing the capt
   install(soundtrack);
   assert.equal(page.sandbox.capture.audioWav, soundtrack);
 });
+
+test('renderAt advances existing CSS transitions before update can retarget them', () => {
+  const page = fakePage('?capture=1');
+  const original = page.anim();
+  const replacement = page.anim();
+  page.sandbox.Stillmotion.installCapture({ duration: 1000, update(t) {
+    if (t === 100) page.animations.push(original);
+    if (t === 600) {
+      assert.equal(original.currentTime, 500, 'retarget from current virtual time, not the previous frame');
+      page.animations[0] = replacement;
+    }
+  } });
+  for (let t = 0; t < 600; t += 100) page.sandbox.capture.renderAt(t);
+  assert.equal(original.currentTime, 400);
+  page.sandbox.capture.renderAt(600);
+  assert.equal(replacement.currentTime, 0);
+  page.sandbox.capture.renderAt(700);
+  assert.equal(replacement.currentTime, 100);
+});
