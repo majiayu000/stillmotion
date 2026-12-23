@@ -235,3 +235,16 @@ test('renderAt advances an already paused SVG clock before sampling animated geo
   assert.deepEqual(seen, [0.4, 0.5]);
   assert.equal(page.svgCalls.at(-1), 0.5);
 });
+
+test('startup animations stay seekable while the recorder prepares audio', () => {
+  const page = fakePage('?capture=1');
+  const initial = page.anim();
+  page.animations.push(initial);
+  page.sandbox.Stillmotion.installCapture({ duration: 300, update() {} });
+  // A finite animation without forwards fill disappears once its wall-clock
+  // duration elapses, unless it was paused before audio preparation.
+  if (!initial.paused) page.animations.length = 0;
+  page.sandbox.capture.renderAt(0);
+  page.sandbox.capture.renderAt(100);
+  assert.equal(initial.currentTime, 100);
+});
