@@ -98,6 +98,25 @@ Stillmotion.installCapture({ duration: 100, update() {}, async audio() {
 </script>`);
   record(seekAudio, scratch, path.join(scratch, 'seek-audio.mp4'), true,
     { seconds: 0.1, frames: 1 });
+  // Finished non-filling CSS animations disappear from getAnimations().
+  // An authored animation must survive audio preparation before frame zero.
+  const startup = path.join(scratch, 'startup-animation.html');
+  await writeFile(startup, `<!doctype html>
+<style>
+#box { width: 100px; height: 32px; background: red; animation: grow 200ms linear; }
+@keyframes grow { from { width: 100px; } to { width: 200px; } }
+</style><div id="box"></div><script src="capture.js"></script><script src="audio.js"></script><script>
+const box = document.getElementById('box');
+Stillmotion.installCapture({ duration: 300, update(t) {
+  if (t === 100 && Math.abs(parseFloat(getComputedStyle(box).width) - 150) > 0.1) {
+    throw new Error('Expected startup animation at 150px; saw ' + getComputedStyle(box).width);
+  }
+}, async audio() {
+  await new Promise(resolve => setTimeout(resolve, 400));
+  return Stillmotion.audio.renderWavBase64(0.3, [], {});
+} });
+</script>`);
+  record(startup, scratch, path.join(scratch, 'startup.mp4'), true, { seconds: 0.3, frames: 3 });
   console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
