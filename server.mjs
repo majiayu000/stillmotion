@@ -1,7 +1,8 @@
 // Minimal static file server used by the exporter. ES modules cannot load from file://,
 // so pages are served over http from `root`. Requests that resolve outside `root` are rejected.
 import { createServer } from 'node:http';
-import { readFile, realpath } from 'node:fs/promises';
+import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 
 const MIME = {
@@ -49,8 +50,19 @@ export async function startStaticServer(root) {
         res.writeHead(403).end();
         return;
       }
+      const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+      if (req.method === 'HEAD') {
+        const info = await stat(target);
+        if (!info.isFile()) {
+          res.writeHead(404).end();
+          return;
+        }
+        await access(target, constants.R_OK);
+        res.writeHead(200, { 'Content-Type': type, 'Content-Length': info.size }).end();
+        return;
+      }
       const body = await readFile(target);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream' }).end(body);
+      res.writeHead(200, { 'Content-Type': type }).end(body);
     } catch {
       res.writeHead(404).end();
     }
