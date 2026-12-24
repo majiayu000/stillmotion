@@ -23,6 +23,7 @@ function get(origin, rawPath) {
       res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
     });
     req.path = rawPath;
+    req.setTimeout(2000, () => req.destroy(new Error('HTTP request timed out')));
     req.on('error', reject);
     req.end();
   });
@@ -121,6 +122,24 @@ test('static server treats .htm recording pages as HTML documents', async () => 
         status: 200, type: 'text/html', body,
       }, file);
     }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('malformed asset URLs return 400 without stopping the server', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-url-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    await writeFile(path.join(dir, '100% café.html'), '<p>fixture</p>');
+    for (const rawPath of ['/100%.html', '/bad%G0.png', '/incomplete%E2%82.svg', '/invalid%FF.js', '//[broken']) {
+      assert.equal((await get(origin, rawPath)).status, 400, rawPath);
+      assert.deepEqual(await get(origin, '/100%25%20caf%C3%A9.html?capture=1&unused=%'), {
+        status: 200, type: 'text/html', body: '<p>fixture</p>',
+      });
+    }
+    assert.equal((await get(origin, '/missing.js')).status, 404);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
