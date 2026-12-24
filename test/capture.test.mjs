@@ -287,3 +287,24 @@ test('finite animations started by an async update are frozen while it waits', a
   await page.sandbox.capture.renderAt(350);
   assert.equal(animation.currentTime, 150);
 });
+
+test('progress-based scroll and view animations remain driven by their own timelines', () => {
+  const page = fakePage('?capture=1');
+  class ScrollTimeline {}
+  class ViewTimeline extends ScrollTimeline {}
+  page.sandbox.ScrollTimeline = ScrollTimeline;
+  const timeBased = page.anim();
+  const scroll = { timeline: new ScrollTimeline(), pause() { assert.fail('must not pause scroll animation'); },
+    set currentTime(value) { assert.fail('must not seek scroll animation numerically'); } };
+  const view = { timeline: new ViewTimeline(), pause() { assert.fail('must not pause view animation'); },
+    set currentTime(value) { assert.fail('must not seek view animation numerically'); } };
+  page.animations.push(timeBased, scroll);
+  page.sandbox.Stillmotion.installCapture({ duration: 300, update(t) {
+    assert.equal(timeBased.currentTime, t);
+    if (t === 100) page.animations.push(view);
+  } });
+  page.sandbox.capture.renderAt(100);
+  page.sandbox.capture.renderAt(200);
+  assert.equal(timeBased.currentTime, 200);
+  assert.ok(timeBased.paused);
+});
