@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, deferredFrameFonts } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -24,6 +24,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
   sandbox.Stillmotion.installCapture({ duration: 100, update: (t) => {
     state.frames.push(t);
     if (updateError) state.onPageError(updateError);
+    if (deferredFrameFonts) document.fonts.ready = deferredFrameFonts.promise;
   }, audio: typeof audio === 'function' ? audio : undefined });
   // Pages can supply properties independently of the helper contract.
   sandbox.capture.duration = duration;
@@ -397,3 +398,17 @@ for (const metadataErrorAt of [2, 3, 4]) {
     });
   }
 }
+
+test('recorder waits for fonts loaded by a frame update before screenshot', async () => {
+  const fonts = Promise.withResolvers();
+  const { state, finished } = record(undefined, { duration: 10, deferredFrameFonts: fonts });
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    assert.deepEqual(state.frames, [0]);
+    assert.equal(state.screenshots, 0, 'font loading started by renderAt must settle before screenshot');
+  } finally {
+    fonts.resolve();
+    await finished;
+  }
+  assert.equal(state.screenshots, 1);
+});
