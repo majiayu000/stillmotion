@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveInside, startStaticServer } from '../server.mjs';
@@ -140,6 +140,31 @@ test('malformed asset URLs return 400 without stopping the server', async () => 
       });
     }
     assert.equal((await get(origin, '/missing.js')).status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('static server checks the resolved target of symlinked assets', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-links-'));
+  const root = path.join(dir, 'site');
+  await mkdir(root);
+  await mkdir(path.join(dir, 'site-other'));
+  await writeFile(path.join(root, 'inside.txt'), 'inside');
+  await writeFile(path.join(dir, 'site-other', 'outside.txt'), 'outside synthetic');
+  await symlink('inside.txt', path.join(root, 'inside.html'));
+  await symlink('../site-other/outside.txt', path.join(root, 'outside.html'));
+  await symlink('../site-other', path.join(root, 'outside-dir'), 'dir');
+  await symlink('missing.txt', path.join(root, 'broken.html'));
+  await symlink(root, path.join(dir, 'alias'), 'dir');
+  const { server, origin } = await startStaticServer(path.join(dir, 'alias'));
+  try {
+    assert.deepEqual(await get(origin, '/inside.html'), { status: 200, type: 'text/html', body: 'inside' });
+    assert.equal((await get(origin, '/outside.html')).status, 403);
+    assert.equal((await get(origin, '/outside-dir/outside.txt')).status, 403);
+    assert.equal((await get(origin, '/broken.html')).status, 404);
+    assert.equal((await get(origin, '/inside.txt')).status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

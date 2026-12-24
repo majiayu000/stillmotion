@@ -1,7 +1,7 @@
 // Minimal static file server used by the exporter. ES modules cannot load from file://,
 // so pages are served over http from `root`. Requests that resolve outside `root` are rejected.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 const MIME = {
@@ -15,15 +15,19 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 
+function isInside(root, file) {
+  const rel = path.relative(root, file);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
 export function resolveInside(root, urlPath) {
   const file = path.resolve(root, `.${decodeURIComponent(urlPath)}`);
-  const rel = path.relative(root, file);
-  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? null : file;
+  return isInside(root, file) ? file : null;
 }
 
 // Resolves to { server, origin } once listening on a random free port
 export async function startStaticServer(root) {
-  const base = path.resolve(root);
+  const base = await realpath(root);
   const server = createServer(async (req, res) => {
     let file;
     try {
@@ -38,7 +42,14 @@ export async function startStaticServer(root) {
       return;
     }
     try {
-      const body = await readFile(file);
+      // The lexical path check alone cannot constrain a symbolic link.
+      // Use the canonical target, retaining the requested asset's MIME type.
+      const target = await realpath(file);
+      if (!isInside(base, target)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const body = await readFile(target);
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream' }).end(body);
     } catch {
       res.writeHead(404).end();
