@@ -225,7 +225,12 @@ try {
   let previousProgressSecond = -1;
   for (let f = 0; f < frames; f++) {
     signal.throwIfAborted();
-    await page.evaluate((t) => capture.renderAt(t), (f * 1000) / fps);
+    await page.evaluate(async (t) => {
+      await capture.renderAt(t);
+      // A frame can introduce text using a webfont that was not needed at load time.
+      // Wait for its font layout before taking the screenshot.
+      await document.fonts.ready;
+    }, (f * 1000) / fps);
     if (pageErrors.length) throw pageErrors[0];
     signal.throwIfAborted();
     const png = await page.screenshot({ type: 'png' });
