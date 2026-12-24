@@ -15,12 +15,12 @@ test('resolveInside keeps paths inside root', () => {
 });
 
 // Raw request so the client does not normalise "../" before sending
-function get(origin, rawPath) {
+function get(origin, rawPath, method = 'GET') {
   return new Promise((resolve, reject) => {
-    const req = request(`${origin}${rawPath}`, (res) => {
+    const req = request(`${origin}${rawPath}`, { method }, (res) => {
       let body = '';
       res.on('data', (d) => { body += d; });
-      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body, ...(method === 'HEAD' ? { length: res.headers['content-length'] } : {}) }));
     });
     req.path = rawPath;
     req.setTimeout(2000, () => req.destroy(new Error('HTTP request timed out')));
@@ -165,6 +165,34 @@ test('static server checks the resolved target of symlinked assets', async () =>
     assert.equal((await get(origin, '/outside-dir/outside.txt')).status, 403);
     assert.equal((await get(origin, '/broken.html')).status, 404);
     assert.equal((await get(origin, '/inside.txt')).status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('HEAD describes a regular asset without sending its body', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-head-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    const body = 'héllo 🌍';
+    await writeFile(path.join(dir, 'scene.html'), body);
+    await mkdir(path.join(dir, 'folder.html'));
+    await symlink('scene.html', path.join(dir, 'alias.svg'));
+    await writeFile(path.join(dir, 'empty.txt'), '');
+    assert.deepEqual(await get(origin, '/scene.html', 'HEAD'), {
+      status: 200, type: 'text/html', body: '', length: String(Buffer.byteLength(body)),
+    });
+    assert.deepEqual(await get(origin, '/alias.svg', 'HEAD'), {
+      status: 200, type: 'image/svg+xml', body: '', length: String(Buffer.byteLength(body)),
+    });
+    assert.deepEqual(await get(origin, '/empty.txt', 'HEAD'), {
+      status: 200, type: 'application/octet-stream', body: '', length: '0',
+    });
+    for (const missing of ['/missing.html', '/folder.html']) {
+      assert.equal((await get(origin, missing, 'HEAD')).status, 404);
+    }
+    assert.deepEqual(await get(origin, '/scene.html'), { status: 200, type: 'text/html', body });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
