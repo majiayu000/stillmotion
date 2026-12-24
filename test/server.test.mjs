@@ -20,7 +20,7 @@ function get(origin, rawPath, method = 'GET') {
     const req = request(`${origin}${rawPath}`, { method }, (res) => {
       let body = '';
       res.on('data', (d) => { body += d; });
-      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body, ...(method === 'HEAD' ? { length: res.headers['content-length'] } : {}) }));
+      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body, ...(method === 'HEAD' ? { length: res.headers['content-length'] } : {}), ...(!['GET', 'HEAD'].includes(method) ? { allow: res.headers.allow } : {}) }));
     });
     req.path = rawPath;
     req.setTimeout(2000, () => req.destroy(new Error('HTTP request timed out')));
@@ -193,6 +193,29 @@ test('HEAD describes a regular asset without sending its body', async () => {
       assert.equal((await get(origin, missing, 'HEAD')).status, 404);
     }
     assert.deepEqual(await get(origin, '/scene.html'), { status: 200, type: 'text/html', body });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('static server rejects unsupported methods without returning asset content', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-methods-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    const body = '<p>fixture</p>';
+    await writeFile(path.join(dir, 'scene.html'), body);
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
+      assert.deepEqual(await get(origin, '/scene.html', method), {
+        status: 405, type: undefined, body: '', allow: 'GET, HEAD',
+      }, method);
+    }
+    assert.deepEqual(await get(origin, '/scene.html'), { status: 200, type: 'text/html', body });
+    assert.deepEqual(await get(origin, '/scene.html', 'HEAD'), {
+      status: 200, type: 'text/html', body: '', length: String(Buffer.byteLength(body)),
+    });
+    assert.equal((await get(origin, '/missing.html')).status, 404);
+    assert.equal((await get(origin, '/bad%G0.html')).status, 400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

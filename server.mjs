@@ -42,6 +42,10 @@ export async function startStaticServer(root) {
       res.writeHead(403).end();
       return;
     }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+      return;
+    }
     try {
       // The lexical path check alone cannot constrain a symbolic link.
       // Use the canonical target, retaining the requested asset's MIME type.
