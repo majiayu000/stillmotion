@@ -25,7 +25,14 @@ export function resolveInside(root, urlPath) {
 export async function startStaticServer(root) {
   const base = path.resolve(root);
   const server = createServer(async (req, res) => {
-    const file = resolveInside(base, new URL(req.url, 'http://local').pathname);
+    let file;
+    try {
+      file = resolveInside(base, new URL(req.url, 'http://local').pathname);
+    } catch (error) {
+      if (!(error instanceof URIError) && error.code !== 'ERR_INVALID_URL') throw error;
+      res.writeHead(400).end();
+      return;
+    }
     if (!file) {
       res.writeHead(403).end();
       return;
