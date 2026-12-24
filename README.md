@@ -5,7 +5,7 @@
 
 **Turn browser animations into frame-exact MP4 videos with synthesized sound.**
 
-Every frame is still; strung together, they move. stillmotion records a web page one frame at a time in headless Chrome: it freezes every CSS animation, CSS transition, SVG/SMIL animation and your own render loop at an exact timestamp, takes a screenshot, renders the soundtrack offline from the same timeline, and muxes both with ffmpeg.
+Every frame is still; strung together, they move. stillmotion records a web page one frame at a time in headless Chrome: it freezes time-based CSS animations, CSS transitions, SVG/SMIL animations and your own render loop at an exact timestamp, takes a screenshot, renders the soundtrack offline from the same timeline, and muxes both with ffmpeg.
 
 Because time is virtual, a frame that takes two seconds to render still lands at exactly `n / fps` in the video. No dropped frames, no audio drift, regardless of how heavy the page is (WebGL scenes included).
 
@@ -76,7 +76,7 @@ if (isCapture) {
 
 Capture mode freezes the supplied SVG/SMIL clock at installation, so even the first frame samples the virtual clock rather than elapsed preparation time. Previously captured CSS animations and the already-paused SVG/SMIL clock advance to the current virtual time before `update(ms)`, so retargeted transitions and sampled SVG geometry use the current frame. If `update(ms)` returns a promise, CSS animations already present when it returns are frozen before waiting, and the recorder seeks animations still present when the promise settles and SMIL before taking the screenshot. Start short finite animations before the first await or immediately before resolving the update, so they cannot finish while asynchronous work is pending. Return the promise for any work that must finish before the frame is ready. A rejected update fails the recording. Synchronous updates still seek immediately.
 
-CSS animations and transitions need nothing extra: each one is paused and seeked to "virtual time minus the moment it first appeared", so animations that start when you toggle a class mid-timeline behave exactly as they do live. While capturing, `<html>` gets a `capture` class you can use to hide interactive controls.
+Time-based CSS animations and transitions need nothing extra: each one is paused and seeked to "virtual time minus the moment it first appeared", so animations that start when you toggle a class mid-timeline behave exactly as they do live. Scroll-driven CSS animations (scroll and view timelines) are not paused or seeked in milliseconds. They follow the scroll position and layout, which your update can set for each frame. While capturing, `<html>` gets a `capture` class you can use to hide interactive controls.
 
 Omit `audio` to export a video without an audio track. If a supplied audio callback fails, recording fails with that error.
 
@@ -148,7 +148,7 @@ Pages are served from a throwaway local HTTP server on a random port (ES modules
 
 1. Serve `--root` over http and open the page in headless Chrome with `?capture=1`.
 2. Ask the page for its soundtrack and render it with `OfflineAudioContext` into a WAV.
-3. For each frame `n`: call `capture.renderAt(n * 1000 / fps)`, which advances known CSS animations and the already-paused SVG/SMIL clock, runs your `update`, seeks every animation from `document.getAnimations()` and SMIL, then screenshots.
+3. For each frame `n`: call `capture.renderAt(n * 1000 / fps)`, which advances known CSS animations and the already-paused SVG/SMIL clock, runs your `update`, seeks time-based animations from `document.getAnimations()` and SMIL while leaving scroll-driven animations tied to layout, then screenshots.
 4. Pipe the PNG frames into ffmpeg and mux them with the WAV (H.264 + AAC, `+faststart`).
 
 ## Limitations

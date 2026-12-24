@@ -1,6 +1,6 @@
 // Frame-exact capture support. With ?capture=1 in the URL the page should drive itself from a virtual clock,
 // and the exporter calls window.capture.renderAt(t) before taking each screenshot.
-// CSS animations/transitions are paused and seeked relative to the moment they first appeared;
+// Time-based CSS animations/transitions are paused and seeked relative to the moment they first appeared;
 // SMIL animations are seeked with setCurrentTime.
 // Loaded as a classic script; attaches itself to window.Stillmotion.
 (() => {
@@ -12,6 +12,10 @@
 
     function seekAnimations(t, existingOnly = false) {
       for (const a of document.getAnimations()) {
+        // Scroll and view timelines derive progress from layout instead of
+        // milliseconds. Leave them live so update(t) can drive scroll position;
+        // assigning a numeric currentTime to them is invalid.
+        if (typeof ScrollTimeline !== 'undefined' && a.timeline instanceof ScrollTimeline) continue;
         if (!born.has(a)) {
           if (existingOnly) continue;
           born.set(a, t);

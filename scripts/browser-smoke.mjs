@@ -143,6 +143,40 @@ Stillmotion.installCapture({ duration:400, async update(t) {
 } });
 </script>`);
   record(asyncAnimation, scratch, path.join(scratch, 'async-animation.mp4'), false, { seconds:0.4, frames:4 });
+  const progressAnimation = path.join(scratch, 'progress-animation.html');
+  await writeFile(progressAnimation, `<!doctype html>
+<style>
+body { timeline-scope:--track }
+#scroller { height:100px; width:220px; overflow:auto; scroll-timeline:--track block }
+.space { height:100px }
+#target { height:100px; background:green; animation:show linear both; animation-timeline:view() }
+@keyframes show { from { opacity:0 } to { opacity:1 } }
+#clock, #progress { height:10px; background:red; animation:grow 200ms linear both }
+#progress { animation-timeline:--track }
+@keyframes grow { from { width:100px } to { width:200px } }
+</style><div id="clock"></div><div id="progress"></div>
+<div id="scroller"><div class="space"></div><div id="target"></div><div class="space"></div></div>
+<script src="capture.js"></script><script>
+const scroller = document.getElementById('scroller');
+const target = document.getElementById('target'), clock = document.getElementById('clock');
+const progress = document.getElementById('progress');
+Stillmotion.installCapture({ duration:300, async update(t) {
+  scroller.scrollTop = 200 - t;
+  // Wait for layout and the compositor's scroll timeline update.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const opacity = Number(getComputedStyle(target).opacity);
+  const clockWidth = parseFloat(getComputedStyle(clock).width);
+  const progressWidth = parseFloat(getComputedStyle(progress).width);
+  if (!(progress.getAnimations()[0]?.timeline instanceof ScrollTimeline) ||
+      !(target.getAnimations()[0]?.timeline instanceof ViewTimeline) ||
+      Math.abs(opacity - (1 - t / 200)) > 0.01 ||
+      Math.abs(clockWidth - (100 + t / 2)) > 0.25 ||
+      Math.abs(progressWidth - (200 - t / 2)) > 0.25) {
+    throw new Error('Unexpected mixed animation values at ' + t + ': ' + [opacity, clockWidth, progressWidth]);
+  }
+} });
+</script>`);
+  record(progressAnimation, scratch, path.join(scratch, 'progress-animation.mp4'), false, { seconds:0.3, frames:3 });
   console.log('Browser smoke passed: AAC and silent exports, half-frame rounding, and CSS transition retargeting.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
