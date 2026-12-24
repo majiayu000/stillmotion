@@ -221,3 +221,46 @@ test('static server rejects unsupported methods without returning asset content'
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('GET serves a large regular asset without buffering the entire file', async () => {
+  const fs = await import('node:fs/promises');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const { createHash } = await import('node:crypto');
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-stream-'));
+  const asset = path.join(dir, 'large.bin');
+  const fixture = Buffer.alloc(4 * 1024 * 1024 + 19, 0x71);
+  const expected = createHash('sha256').update(fixture).digest('hex');
+  await writeFile(asset, fixture);
+  await mkdir(path.join(dir, 'folder.bin'));
+  const fsDefault = fs.default;
+  const readFile = fsDefault.readFile;
+  let bufferedBytes = 0;
+  fsDefault.readFile = async (...args) => {
+    const result = await readFile(...args);
+    if (path.basename(String(args[0])) === 'large.bin') bufferedBytes += result.length;
+    return result;
+  };
+  syncBuiltinESMExports();
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    const actual = await new Promise((resolve, reject) => {
+      const req = request(origin + '/large.bin', (res) => {
+        const hash = createHash('sha256');
+        res.on('data', (chunk) => hash.update(chunk));
+        res.on('error', reject);
+        res.on('end', () => resolve({ status: res.statusCode, digest: hash.digest('hex') }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.deepEqual(actual, { status: 200, digest: expected });
+    assert.equal((await get(origin, '/folder.bin')).status, 404);
+    assert.equal((await get(origin, '/missing.bin')).status, 404);
+    assert.equal(bufferedBytes, 0, 'whole-file read bytes');
+  } finally {
+    fsDefault.readFile = readFile;
+    syncBuiltinESMExports();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});

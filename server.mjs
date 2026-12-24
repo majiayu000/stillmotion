@@ -1,7 +1,8 @@
 // Minimal static file server used by the exporter. ES modules cannot load from file://,
 // so pages are served over http from `root`. Requests that resolve outside `root` are rejected.
 import { createServer } from 'node:http';
-import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { access, open, realpath, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 
@@ -65,10 +66,26 @@ export async function startStaticServer(root) {
         res.writeHead(200, { 'Content-Type': type, 'Content-Length': info.size }).end();
         return;
       }
-      const body = await readFile(target);
-      res.writeHead(200, { 'Content-Type': type }).end(body);
+      // Stream large assets with backpressure instead of allocating their full
+      // contents. Open before committing the response so missing/unreadable
+      // assets still receive a 404.
+      if (!(await stat(target)).isFile()) {
+        res.writeHead(404).end();
+        return;
+      }
+      const handle = await open(target, 'r');
+      try {
+        res.writeHead(200, { 'Content-Type': type });
+        await pipeline(handle.createReadStream(), res);
+      } finally {
+        await handle.close();
+      }
     } catch {
-      res.writeHead(404).end();
+      // A client may disconnect during streaming. Never send another status
+      // line after the response has started.
+      if (res.destroyed) return;
+      if (res.headersSent) res.destroy();
+      else res.writeHead(404).end();
     }
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
