@@ -1,5 +1,6 @@
 // Minimal static file server used by the exporter. ES modules cannot load from file://,
 // so pages are served over http from `root`. Requests that resolve outside `root` are rejected.
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { access, open, realpath, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
@@ -113,6 +114,7 @@ export async function startStaticServer(root) {
       else res.writeHead(404).end();
     }
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
   return { server, origin: `http://127.0.0.1:${server.address().port}` };
 }
