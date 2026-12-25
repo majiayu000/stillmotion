@@ -131,6 +131,7 @@ test('recorder exports frames without a soundtrack when audio is omitted', async
   const { command, args } = state.encoders[0];
   assert.equal(command, 'ffmpeg');
   assert.deepEqual(args.filter((arg, i) => args[i - 1] === '-i'), ['-']);
+  assert.deepEqual(args.filter((arg, i) => args[i - 1] === '-map'), ['0:v:0']);
   assert.ok(!args.includes('-c:a'));
   assert.ok(!args.includes('-b:a'));
   assert.deepEqual(state.frames, [0, 1000 / 30, 2000 / 30]);
@@ -147,6 +148,7 @@ test('recorder still renders and muxes a supplied soundtrack', async () => {
   assert.deepEqual(state.writes, [{ file: '/tmp/stillmotion-test/audio.wav', bytes }]);
   const { args } = state.encoders[0];
   assert.deepEqual(args.filter((arg, i) => args[i - 1] === '-i'), ['-', '/tmp/stillmotion-test/audio.wav']);
+  assert.deepEqual(args.filter((arg, i) => args[i - 1] === '-map'), ['0:v:0', '1:a:0']);
   assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
   assert.equal(args[args.indexOf('-b:a') + 1], '192k');
   assert.equal(args[args.indexOf('-t') + 1], '0.1');

@@ -225,6 +225,9 @@ try {
     '-y', '-loglevel', 'error',
     '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
     ...(hasAudio ? ['-i', wav] : []),
+    // Require the screenshot stream and the authored soundtrack (when present).
+    // Automatic selection can drop video or substitute an image from the audio input.
+    '-map', '0:v:0', ...(hasAudio ? ['-map', '1:a:0'] : []),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
     '-t', encoderDuration, '-movflags', '+faststart',
