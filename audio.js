@@ -41,6 +41,12 @@
   }
 
   function resolveCues(cues, voices) {
+    // Array.from treats a plain object with no length as an empty list.
+    // Check the shape without reading iterator/length getters a second time.
+    const list = Object(cues);
+    if (!(Symbol.iterator in list) && !('length' in list)) {
+      throw new TypeError('Cues must be an iterable or an array-like list');
+    }
     return Array.from(cues, (c, index) => {
       if (!Number.isFinite(c.t)) throw new TypeError(`Cue ${index + 1}: t must be a finite number`);
       if (c.dur != null && !Number.isFinite(c.dur)) throw new TypeError(`Cue ${index + 1}: dur must be a finite number`);
