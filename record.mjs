@@ -296,7 +296,7 @@ try {
   if (pageErrors.length) throw pageErrors[0];
   // Never publish a manifest that depends on files removed with the staging directory.
   const entries = await readdir(outputDir);
-  if (entries.length !== 1 || entries[0] !== path.basename(pending)) {
+  if (entries.length !== 1 || entries[0] !== path.basename(pending) || !(await lstat(pending)).isFile()) {
     throw new Error('Encoder did not produce a single output file; use a single-file format such as MP4');
   }
   await rename(pending, out);
