@@ -215,7 +215,10 @@ try {
   page.on('pageerror', (e) => pageErrors.push(e));
   await page.setViewport({ width, height, deviceScaleFactor: 1 });
   const pageUrl = relPage.split(path.sep).map(encodeURIComponent).join('/');
-  await page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' });
+  const response = await page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' });
+  // HTTP error statuses resolve normally in Puppeteer. An error document
+  // cannot tell us whether the authored page installed the capture hook.
+  if (response && !response.ok()) throw new Error(`Could not load recording page: HTTP ${response.status()}`);
   await page.evaluate(() => document.fonts.ready);
   if (pageErrors.length) throw pageErrors[0];
   const hasCapture = await page.evaluate(() => typeof window.capture?.renderAt === 'function');

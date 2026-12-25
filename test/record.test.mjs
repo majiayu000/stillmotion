@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -34,7 +34,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
   const page = {
     on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
     async setViewport(v) { state.viewport = v; },
-    async goto() {},
+    async goto() { return { ok: () => navigationStatus >= 200 && navigationStatus < 300, status: () => navigationStatus }; },
     async evaluate(fn, arg) {
       const result = fn(arg);
       if (++evaluations === metadataErrorAt) state.onPageError(metadataError);
@@ -123,6 +123,17 @@ for (const failure of ['launch', 'mkdtemp']) {
     assert.deepEqual(closed, failure === 'launch' ? ['server'] : ['browser', 'server']);
   });
 }
+
+test('recorder reports a failed main-document response before inspecting the page contract', async () => {
+  for (const navigationStatus of [403, 404]) {
+    const { state, finished } = record(undefined, { navigationStatus });
+    await assert.rejects(finished, { message: `Could not load recording page: HTTP ${navigationStatus}` });
+    assert.equal(state.screenshots, 0);
+    assert.equal(state.encoders.length, 0);
+    assert.deepEqual(state.published, []);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  }
+});
 
 test('recorder exports frames without a soundtrack when audio is omitted', async () => {
   const { state, finished } = record();
