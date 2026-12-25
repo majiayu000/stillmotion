@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { once } from 'node:events';
+import { createServer, request, Server } from 'node:http';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,20 @@ test('resolveInside keeps paths inside root', () => {
   assert.equal(resolveInside('/srv/site', '/%2e%2e/etc/passwd'), null);
   // A sibling directory sharing the root's prefix must not count as inside
   assert.equal(resolveInside('/srv/site', '/../site-secrets/key'), null);
+});
+
+test('static server rejects a failed bind', { timeout: 5000 }, async (t) => {
+  const occupied = createServer();
+  occupied.listen(0, '127.0.0.1');
+  await once(occupied, 'listening');
+  t.after(() => new Promise((resolve) => occupied.close(resolve)));
+
+  // Force the normal ephemeral-port request to collide with a real listener.
+  const listen = Server.prototype.listen;
+  t.mock.method(Server.prototype, 'listen', function (_port, ...args) {
+    return listen.call(this, occupied.address().port, ...args);
+  });
+  await assert.rejects(startStaticServer(tmpdir()), { code: 'EADDRINUSE' });
 });
 
 // Raw request so the client does not normalise "../" before sending
