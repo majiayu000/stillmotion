@@ -101,8 +101,19 @@ export async function startStaticServer(root) {
       }
       const handle = await open(target, 'r');
       try {
-        res.writeHead(200, { 'Content-Type': type });
-        await pipeline(handle.createReadStream(), res);
+        // Describe the same bytes that loaders receive, even if the file grows
+        // while being served. A short read must not complete a truncated body.
+        const { size } = await handle.stat();
+        res.writeHead(200, { 'Content-Type': type, 'Content-Length': size });
+        if (size === 0) {
+          res.end();
+        } else {
+          const stream = handle.createReadStream({ end: size - 1 });
+          stream.once('end', () => {
+            if (stream.bytesRead !== size) res.destroy();
+          });
+          await pipeline(stream, res);
+        }
       } finally {
         await handle.close();
       }
