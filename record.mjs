@@ -98,8 +98,30 @@ if (hasDirectorySuffix(opt.page)) {
   console.error('stillmotion: --page must name an existing file');
   process.exit(1);
 }
-const pagePath = path.resolve(opt.page);
-const root = path.resolve(opt.root ?? path.dirname(path.dirname(pagePath)));
+async function resolveInput(value, flag, expected) {
+  const parts = value.split(path.sep === '\\' ? /[\\/]/ : '/');
+  const lastParent = parts.lastIndexOf('..');
+  if (lastParent < 0) return path.resolve(value);
+
+  // Let the filesystem walk through the final ".." first. path.resolve()
+  // alone can discard a missing directory or climb the wrong side of a link.
+  const prefix = parts.slice(0, lastParent + 1).join(path.sep);
+  const canonical = async (name) => realpath(name).catch((error) => {
+    if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
+  });
+  const physical = await canonical(prefix);
+  if (!physical) {
+    console.error(`stillmotion: --${flag} must name an existing ${expected}`);
+    process.exit(1);
+  }
+  // Keep the authored URL and its relative asset base when it names the same
+  // directory. After a genuine divergence, preserve all remaining aliases.
+  if (physical === await canonical(path.resolve(prefix))) return path.resolve(value);
+  return path.join(physical, ...parts.slice(lastParent + 1));
+}
+const pagePath = await resolveInput(opt.page, 'page', 'file');
+const root = opt.root === undefined ? path.dirname(path.dirname(pagePath))
+  : await resolveInput(opt.root, 'root', 'directory');
 // Preserve the caller's directory intent before path.resolve strips the final separator.
 if (hasDirectorySuffix(opt.out)) {
   console.error('stillmotion: --out must name a file, not a directory');
@@ -150,7 +172,11 @@ if (!rootInfo?.isDirectory()) {
 function outsideRoot(relative) {
   return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
-const relPage = path.relative(root, pagePath);
+let relPage = path.relative(root, pagePath);
+if (outsideRoot(relPage) && pagePath !== path.resolve(opt.page)) {
+  // A corrected physical page can still belong to a root supplied by alias.
+  relPage = path.relative(await realpath(root), pagePath);
+}
 if (outsideRoot(relPage)) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
