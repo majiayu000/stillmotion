@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, deferredFrameFonts } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -55,7 +55,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
     realpath: async (file) => file,
-    lstat: async () => ({ isDirectory: () => false, isFile: () => true }),
+    lstat: async (file) => ({ isDirectory: () => false, isFile: () => file !== state.encoders.at(-1)?.args.at(-1) || stagedFileType === "file" }),
     stat: async (file) => ({
       isDirectory: () => file === path.resolve('.'),
       isFile: () => file === path.resolve('fixture.html'),
@@ -426,5 +426,14 @@ for (const stagedEntries of [[], ['segment.bin'], ['out.mp4', 'segment.bin']]) {
     assert.deepEqual(state.published, []);
     assert.equal(state.stagingRemoved, true);
     assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  });
+}
+
+for (const stagedFileType of ['directory', 'symlink', 'fifo']) {
+  test(`recorder rejects a staged ${stagedFileType} rather than publishing it`, async () => {
+    const { state, finished } = record(undefined, { stagedFileType });
+    await assert.rejects(finished, /Encoder did not produce a single output file/);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
   });
 }
