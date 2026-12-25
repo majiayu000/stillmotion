@@ -116,6 +116,13 @@ if (existingOutput?.isDirectory()) {
   console.error('stillmotion: --out must name a file, not a directory');
   process.exit(1);
 }
+const rootInfo = await stat(root).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+});
+if (!rootInfo?.isDirectory()) {
+  console.error('stillmotion: --root must name an existing directory');
+  process.exit(1);
+}
 const relPage = path.relative(root, pagePath);
 if (relPage === '..' || relPage.startsWith(`..${path.sep}`) || path.isAbsolute(relPage)) {
   console.error(`stillmotion: --page must be inside --root (${root})`);

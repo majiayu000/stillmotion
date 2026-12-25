@@ -66,3 +66,31 @@ test('CLI preserves directory intent in a page path with a trailing separator', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CLI validates the recording root before trying to launch Chrome', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-invalid-root-'));
+  try {
+    writeFileSync(path.join(dir, 'fixture.html'), '<!doctype html>');
+    mkdirSync(path.join(dir, 'site'));
+    const run = (root, page) => spawnSync(process.execPath, [
+      cli, '--page', page, '--root', root, '--chrome', './nonexistent-synthetic-chromium',
+    ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+    for (const [root, page] of [
+      ['fixture.html', 'fixture.html'],
+      ['fixture.html', 'fixture.html/child.html'],
+      ['missing', 'missing/child.html'],
+    ]) {
+      const result = run(root, page);
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr.trim(), 'stillmotion: --root must name an existing directory');
+    }
+    const outOfRoot = run('site', 'fixture.html');
+    assert.match(outOfRoot.stderr, /^stillmotion: --page must be inside --root/);
+    const missingPage = run('site', 'site/child.html');
+    assert.equal(missingPage.stderr.trim(), 'stillmotion: --page must name an existing file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
