@@ -49,8 +49,11 @@ export async function startStaticServer(root) {
       }
       const pathname = new URL(target, local).pathname;
       const urlPath = decodeURIComponent(pathname);
-      // path.resolve strips trailing separators. Keep the request's directory intent.
-      directoryPath = urlPath.endsWith('/') || urlPath.endsWith(path.sep);
+      // A decoded separator may expose a final dot component that URL
+      // parsing has not normalized. Preserve the request's directory intent
+      // before path.resolve discards the separator or final dot components.
+      directoryPath = ['/', path.sep].some((separator) =>
+        urlPath.endsWith(separator) || urlPath.endsWith(separator + '.') || urlPath.endsWith(separator + '..'));
       file = resolveDecodedInside(base, urlPath);
     } catch (error) {
       if (!(error instanceof URIError) && error.code !== 'ERR_INVALID_URL') throw error;
