@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,25 @@ test('CLI does not normalize an output directory suffix into a filename', () => 
     assert.equal(control.error, undefined);
     assert.equal(control.status, 1);
     assert.match(control.stderr, /^stillmotion: --page must name an existing file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI rejects segmented outputs before launching Chrome or replacing a file', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-segmented-output-test-'));
+  try {
+    for (const output of ['clip.m3u8', 'clip.MPD']) {
+      writeFileSync(path.join(dir, output), 'previous output');
+      const result = spawnSync(process.execPath, [
+        cli, '--page', 'absent.html', '--root', '.', `--out=${output}`,
+      ], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^stillmotion: --out must use a single-file format/);
+      assert.equal(readFileSync(path.join(dir, output), 'utf8'), 'previous output');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

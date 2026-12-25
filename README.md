@@ -142,6 +142,8 @@ stillmotion --page <file.html> [options]
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
 ```
 
+The recorder publishes one file atomically. Use a single-file format such as MP4; segmented HLS (`.m3u8`) and DASH (`.mpd`) exports are not supported.
+
 Pages are served from a throwaway local HTTP server on a random port (ES modules cannot load from `file://`). Make sure `--root` contains every file the page references.
 
 ## How it works

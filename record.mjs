@@ -4,7 +4,7 @@
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { lstat, mkdtemp, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -125,6 +125,11 @@ if (existingOutput?.isDirectory()) {
 // destroy existing sockets, named pipes or device nodes in that operation.
 if (existingOutput && !existingOutput.isFile() && !existingOutput.isSymbolicLink()) {
   console.error('stillmotion: --out cannot name a special filesystem entry');
+  process.exit(1);
+}
+// These muxers publish a manifest plus sibling media files, not one recording.
+if (['.m3u8', '.mpd'].includes(path.extname(out).toLowerCase())) {
+  console.error('stillmotion: --out must use a single-file format such as MP4; segmented HLS/DASH exports are not supported');
   process.exit(1);
 }
 const rootInfo = await stat(root).catch((error) => {
@@ -286,6 +291,11 @@ try {
   if (result.code !== 0) throw new Error(exitMessage(result));
   if (pipeError) throw pipeError;
   if (pageErrors.length) throw pageErrors[0];
+  // Never publish a manifest that depends on files removed with the staging directory.
+  const entries = await readdir(outputDir);
+  if (entries.length !== 1 || entries[0] !== path.basename(pending)) {
+    throw new Error('Encoder did not produce a single output file; use a single-file format such as MP4');
+  }
   await rename(pending, out);
   console.log(`\nWrote ${out}`);
 } finally {

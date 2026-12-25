@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, deferredFrameFonts } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, deferredFrameFonts } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -60,6 +60,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
       isFile: () => file === path.resolve('fixture.html'),
     }),
 
+    readdir: async () => stagedEntries ?? [path.basename(state.encoders.at(-1).args.at(-1))],
     rename: async (from, to) => state.published.push([from, to]),
     writeFile: async (file, bytes) => state.writes.push({ file, bytes }),
     rm: async (dir) => {
@@ -414,3 +415,13 @@ test('recorder waits for fonts loaded by a frame update before screenshot', asyn
   }
   assert.equal(state.screenshots, 1);
 });
+
+for (const stagedEntries of [[], ['segment.bin'], ['out.mp4', 'segment.bin']]) {
+  test(`recorder refuses incomplete single-file publication: ${JSON.stringify(stagedEntries)}`, async () => {
+    const { state, finished } = record(undefined, { stagedEntries });
+    await assert.rejects(finished, /Encoder did not produce a single output file/);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  });
+}
