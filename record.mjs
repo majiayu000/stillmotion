@@ -4,7 +4,7 @@
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { lstat, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -134,8 +134,11 @@ if (!rootInfo?.isDirectory()) {
   console.error('stillmotion: --root must name an existing directory');
   process.exit(1);
 }
+function outsideRoot(relative) {
+  return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+}
 const relPage = path.relative(root, pagePath);
-if (relPage === '..' || relPage.startsWith(`..${path.sep}`) || path.isAbsolute(relPage)) {
+if (outsideRoot(relPage)) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
 }
@@ -145,6 +148,15 @@ const pageInfo = await stat(pagePath).catch((error) => {
 });
 if (!pageInfo?.isFile()) {
   console.error('stillmotion: --page must name an existing file');
+  process.exit(1);
+}
+
+// The static server also checks canonical containment. Diagnose an unservable
+// symlinked entry page before launching Chrome, retaining the original URL path.
+const canonicalPage = await realpath(pagePath);
+const canonicalRoot = await realpath(root);
+if (outsideRoot(path.relative(canonicalRoot, canonicalPage))) {
+  console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
 }
 
