@@ -53,7 +53,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
-    lstat: async () => ({ isDirectory: () => false }),
+    lstat: async () => ({ isDirectory: () => false, isFile: () => true }),
     stat: async (file) => ({
       isDirectory: () => file === path.resolve('.'),
       isFile: () => file === path.resolve('fixture.html'),
@@ -105,7 +105,7 @@ for (const failure of ['launch', 'mkdtemp']) {
           return { close: async () => closed.push('browser') };
         },
       },
-      lstat: async () => ({ isDirectory: () => false }),
+      lstat: async () => ({ isDirectory: () => false, isFile: () => true }),
       stat: async (file) => ({
         isDirectory: () => file === path.resolve('.'),
         isFile: () => file === path.resolve('fixture.html'),
