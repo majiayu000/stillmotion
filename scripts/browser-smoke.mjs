@@ -47,6 +47,27 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
   // An exact half frame rounds up, unlike a clip just below that boundary.
   record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
   record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });
+  // Animations in nested open shadow trees are absent from document.getAnimations().
+  const shadow = path.join(scratch, 'shadow.html');
+  await writeFile(shadow, `<!doctype html>
+<div id="host"></div><script src="capture.js"></script><script>
+const outer = document.getElementById('host').attachShadow({ mode: 'open' });
+const innerHost = document.createElement('div');
+outer.append(innerHost);
+const inner = innerHost.attachShadow({ mode: 'open' });
+inner.innerHTML = '<style>@keyframes fade { from { opacity: 0 } to { opacity: 1 } } .box { width: 20px; height: 20px; background: blue; animation: fade 1s linear both }</style><div class="box"></div>';
+const box = inner.querySelector('.box');
+Stillmotion.installCapture({ duration: 800, update(t) {
+  if (t === 500) {
+    const a = box.getAnimations()[0];
+    const opacity = Number(getComputedStyle(box).opacity);
+    if (a?.playState !== 'paused' || Math.abs(opacity - 0.5) > 0.001) {
+      throw new Error('Expected nested shadow opacity 0.5 on the paused virtual clock; got ' + opacity + ' (' + a?.playState + ')');
+    }
+  }
+} });
+</script>`);
+  record(shadow, scratch, path.join(scratch, 'shadow.mp4'), false, { seconds: 0.8, frames: 8 });
   const transition = path.join(scratch, 'retarget.html');
   await writeFile(transition, `<!doctype html>
 <style>
