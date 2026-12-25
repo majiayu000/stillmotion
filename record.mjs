@@ -108,7 +108,7 @@ if (hasDirectorySuffix(opt.out)) {
 const out = path.resolve(opt.out);
 const outputParent = path.dirname(out);
 const parentInfo = await stat(outputParent).catch((error) => {
-  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
 });
 if (!parentInfo?.isDirectory()) {
   console.error(`stillmotion: --out needs an existing parent directory (${outputParent})`);
@@ -128,7 +128,7 @@ if (existingOutput && !existingOutput.isFile() && !existingOutput.isSymbolicLink
   process.exit(1);
 }
 const rootInfo = await stat(root).catch((error) => {
-  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
 });
 if (!rootInfo?.isDirectory()) {
   console.error('stillmotion: --root must name an existing directory');
@@ -144,7 +144,7 @@ if (outsideRoot(relPage)) {
 }
 
 const pageInfo = await stat(pagePath).catch((error) => {
-  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
 });
 if (!pageInfo?.isFile()) {
   console.error('stillmotion: --page must name an existing file');
