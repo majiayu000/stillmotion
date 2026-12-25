@@ -10,8 +10,23 @@
     let hasPausedAnimations = false;
     let hasPausedSvg = false;
 
+    let roots = [document];
+    function* animations(existingOnly) {
+      if (!existingOnly) {
+        // Document.getAnimations() does not cross shadow boundaries. Rebuild
+        // after authored changes, including attachShadow() on an existing host.
+        roots = [document];
+        for (const root of roots) {
+          for (const element of root.querySelectorAll('*')) {
+            if (element.shadowRoot) roots.push(element.shadowRoot);
+          }
+        }
+      }
+      for (const root of roots) yield* root.getAnimations();
+    }
+
     function seekAnimations(t, existingOnly = false) {
-      for (const a of document.getAnimations()) {
+      for (const a of animations(existingOnly)) {
         // Scroll and view timelines derive progress from layout instead of
         // milliseconds. Leave them live so update(t) can drive scroll position;
         // assigning a numeric currentTime to them is invalid.

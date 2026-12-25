@@ -8,6 +8,7 @@ function fakePage(search) {
   const svgCalls = [];
   const document = {
     getAnimations: () => animations,
+    querySelectorAll: () => [],
     documentElement: { classList: { add: (c) => classes.add(c) } },
   };
   const svg = { pauseAnimations: () => svgCalls.push('pause'), setCurrentTime: (s) => svgCalls.push(s) };
@@ -330,4 +331,23 @@ test('capture does not re-pause animations that are already paused', () => {
     assert.equal(anim.playState, 'paused');
   }
   assert.equal(pauses, 2, 'initial pause and re-pause after authored resume');
+});
+
+test('new nested open shadow roots share frame time and keep their own animation birth times', () => {
+  const page = fakePage('?capture=1');
+  const animation = page.anim();
+  const inner = { querySelectorAll: () => [], getAnimations: () => [animation] };
+  const host = { shadowRoot: null };
+  const outer = { querySelectorAll: () => [host], getAnimations: () => [] };
+  page.sandbox.document.querySelectorAll = () => [{ shadowRoot: outer }];
+  const seen = [];
+  page.sandbox.Stillmotion.installCapture({ duration: 500, update(t) {
+    if (t === 100) host.shadowRoot = inner;
+    if (t > 100) seen.push(animation.currentTime);
+  } });
+  page.sandbox.capture.renderAt(100);
+  assert.equal(animation.currentTime, 0);
+  page.sandbox.capture.renderAt(300);
+  assert.deepEqual(seen, [200]);
+  assert.equal(animation.currentTime, 200);
 });

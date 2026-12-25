@@ -18,6 +18,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, met
   const document = {
     fonts: { ready: Promise.resolve() },
     getAnimations: () => [],
+    querySelectorAll: () => [],
     documentElement: { classList: { add() {} } },
   };
   const sandbox = loadScripts(['capture.js'], { document });
