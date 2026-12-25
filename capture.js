@@ -20,7 +20,9 @@
           if (existingOnly) continue;
           born.set(a, t);
         }
-        a.pause();
+        // Avoid repeating the pause operation when the animation is already paused.
+        // Authored updates can resume it, so inspect its current state on each seek.
+        if (a.playState !== 'paused') a.pause();
         a.currentTime = t - born.get(a);
         hasPausedAnimations = true;
       }

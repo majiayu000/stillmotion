@@ -308,3 +308,24 @@ test('progress-based scroll and view animations remain driven by their own timel
   assert.equal(timeBased.currentTime, 200);
   assert.ok(timeBased.paused);
 });
+
+test('capture does not re-pause animations that are already paused', () => {
+  const page = fakePage('?capture=1');
+  let pauses = 0;
+  const anim = {
+    playState: 'running', currentTime: null,
+    pause() { pauses++; this.playState = 'paused'; },
+    play() { this.playState = 'running'; },
+  };
+  page.animations.push(anim);
+  page.sandbox.Stillmotion.installCapture({
+    duration: 5000,
+    update(t) { if (t === 500) anim.play(); },
+  });
+  for (const t of [0, 100, 300, 500, 1000]) {
+    page.sandbox.capture.renderAt(t);
+    assert.equal(anim.currentTime, t);
+    assert.equal(anim.playState, 'paused');
+  }
+  assert.equal(pauses, 2, 'initial pause and re-pause after authored resume');
+});
