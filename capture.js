@@ -61,10 +61,12 @@
 
 
     const seek = createSeek();
-    document.documentElement.classList.add('capture');
     // Audio preparation and page loading can outlast a finite animation.
     // Freeze those already present now, before they disappear from getAnimations().
-    if (isCapture) seek.afterUpdate(svg, 0);
+    if (isCapture) {
+      document.documentElement.classList.add('capture');
+      seek.afterUpdate(svg, 0);
+    }
     window.capture = {
       duration,
       renderAt(t) {
