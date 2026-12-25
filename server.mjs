@@ -22,18 +22,25 @@ function isInside(root, file) {
   return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
-export function resolveInside(root, urlPath) {
-  const file = path.resolve(root, `.${decodeURIComponent(urlPath)}`);
+function resolveDecodedInside(root, urlPath) {
+  const file = path.resolve(root, `.${urlPath}`);
   return isInside(root, file) ? file : null;
+}
+
+export function resolveInside(root, urlPath) {
+  return resolveDecodedInside(root, decodeURIComponent(urlPath));
 }
 
 // Resolves to { server, origin } once listening on a random free port
 export async function startStaticServer(root) {
   const base = await realpath(root);
   const server = createServer(async (req, res) => {
-    let file;
+    let file, directoryPath;
     try {
-      file = resolveInside(base, new URL(req.url, 'http://local').pathname);
+      const urlPath = decodeURIComponent(new URL(req.url, 'http://local').pathname);
+      // path.resolve strips trailing separators. Keep the request's directory intent.
+      directoryPath = urlPath.endsWith('/') || urlPath.endsWith(path.sep);
+      file = resolveDecodedInside(base, urlPath);
     } catch (error) {
       if (!(error instanceof URIError) && error.code !== 'ERR_INVALID_URL') throw error;
       res.writeHead(400).end();
@@ -53,6 +60,10 @@ export async function startStaticServer(root) {
       const target = await realpath(file);
       if (!isInside(base, target)) {
         res.writeHead(403).end();
+        return;
+      }
+      if (directoryPath) {
+        res.writeHead(404).end();
         return;
       }
       const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';

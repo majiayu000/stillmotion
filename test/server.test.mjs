@@ -264,3 +264,26 @@ test('GET serves a large regular asset without buffering the entire file', async
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('static asset requests preserve trailing directory separators', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-asset-suffix-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    await writeFile(path.join(dir, 'fixture.html'), '<p>fixture</p>');
+    await mkdir(path.join(dir, 'folder'));
+    for (const method of ['GET', 'HEAD']) {
+      for (const suffix of ['/', '/.', '%2F', '%2f?capture=1']) {
+        const result = await get(origin, '/fixture.html' + suffix, method);
+        assert.equal(result.status, 404, method + ' ' + suffix);
+        assert.equal(result.body, '');
+      }
+      assert.equal((await get(origin, '/folder/', method)).status, 404);
+      assert.equal((await get(origin, '/fixture.html?capture=1', method)).status, 200);
+      assert.equal((await get(origin, '/missing.html/', method)).status, 404);
+    }
+    assert.equal((await get(origin, '/fixture.html/', 'POST')).status, 405);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
