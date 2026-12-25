@@ -332,9 +332,9 @@ test('offline WAV rejects non-finite track offsets before rendering', async () =
   }
   assert.equal(contexts, 0);
   assert.deepEqual(offsets, []);
-  await audio.renderWavBase64(0.01, [{ base: -0.001, cues: [cue] }, { base: 0, cues: [cue] }], voices);
+  await audio.renderWavBase64(0.01, [{ base: -0.001, cues: [{ ...cue, t: 0.003 }] }, { base: 0, cues: [cue] }], voices);
   assert.equal(contexts, 1);
-  assert.deepEqual(offsets, [-0.001, 0]);
+  assert.deepEqual(offsets, [0.002, 0]);
 });
 
 test('offline WAV diagnoses invalid sample rates before constructing a context', async () => {
@@ -414,4 +414,34 @@ test('live seek preserves a one-shot cue at an equivalent decimal boundary', () 
   assert.equal(calls.length, 2);
   assert.equal(calls[0].at, 0.02);
   assert.ok(Math.abs(calls[1].at - (0.02 + 1 / 44100)) < 1e-15);
+});
+
+test('offline tracks beginning before zero clip to the export timeline', async () => {
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  const calls = [];
+  const voices = { silent(_ctx, _out, at, cue) {
+    // Web Audio source.start(when) rejects negative times.
+    if (at < 0) throw new RangeError('negative source start');
+    calls.push([cue.id, at, cue.dur]);
+  } };
+  const cues = [
+    { id: 'past one-shot', t: 0 },
+    { id: 'ends at origin', t: 0, dur: 0.5 },
+    { id: 'spans origin', t: 0.25, dur: 0.5 },
+    { id: 'starts at origin', t: 0.5 },
+    { id: 'later', t: 0.625 },
+  ].map(cue => ({ ...cue, kind: 'silent' }));
+  await audio.renderWavBase64(0.5, [{ base: -0.5, cues }], voices, 8000);
+  assert.deepEqual(calls, [
+    ['spans origin', 0, 0.25],
+    ['starts at origin', 0, undefined],
+    ['later', 0.125, undefined],
+  ]);
 });
