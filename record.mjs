@@ -105,15 +105,23 @@ if (hasDirectorySuffix(opt.out)) {
   console.error('stillmotion: --out must name a file, not a directory');
   process.exit(1);
 }
-const out = path.resolve(opt.out);
-const outputParent = path.dirname(out);
-const parentInfo = await stat(outputParent).catch((error) => {
+// Resolve the parent through the filesystem before joining the leaf. Lexical
+// normalization can send "link/../clip.mp4" to a different directory or
+// silently discard a missing/non-directory component.
+const requestedParent = path.dirname(opt.out);
+let outputParent;
+try {
+  const parent = await realpath(requestedParent);
+  if ((await stat(parent)).isDirectory()) outputParent = parent;
+} catch (error) {
   if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
-});
-if (!parentInfo?.isDirectory()) {
-  console.error(`stillmotion: --out needs an existing parent directory (${outputParent})`);
+}
+if (!outputParent) {
+  console.error(`stillmotion: --out needs an existing parent directory (${requestedParent})`);
   process.exit(1);
 }
+// Resolve the parent only: the final symlink, if present, is a replaceable entry.
+const out = path.join(outputParent, path.basename(opt.out));
 const existingOutput = await lstat(out).catch((error) => {
   if (error.code !== 'ENOENT') throw error;
 });

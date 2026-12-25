@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,3 +90,35 @@ test('CLI rejects segmented outputs before launching Chrome or replacing a file'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CLI resolves intermediate output parents through the filesystem on POSIX',
+  { skip: process.platform === 'win32' }, () => {
+    const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+    const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-physical-output-'));
+    try {
+      mkdirSync(path.join(dir, 'exports', 'nested'), { recursive: true });
+      symlinkSync('exports/nested', path.join(dir, 'alias'));
+      mkdirSync(path.join(dir, 'exports', 'occupied.mp4'));
+      writeFileSync(path.join(dir, 'occupied.mp4'), 'previous recording');
+      writeFileSync(path.join(dir, 'regular-file'), '');
+
+      const diagnose = (out) => {
+        // A missing page ends valid output cases without launching the browser.
+        const result = spawnSync(process.execPath, [cli, '--page', 'absent.html', '--root', '.', '--out', out],
+          { cwd: dir, encoding: 'utf8', timeout: 5000 });
+        assert.equal(result.error, undefined);
+        assert.equal(result.status, 1);
+        return result.stderr.trim();
+      };
+      // alias/.. refers to exports. Resolving it lexically would select a
+      // replaceable recording instead of detecting the intended directory.
+      assert.equal(diagnose('alias/../occupied.mp4'), 'stillmotion: --out must name a file, not a directory');
+      for (const parent of ['missing', 'regular-file']) {
+        assert.match(diagnose(`${parent}/../occupied.mp4`), /^stillmotion: --out needs an existing parent directory/);
+      }
+      assert.equal(diagnose('exports/nested/../free.mp4'), 'stillmotion: --page must name an existing file');
+      assert.equal(readFileSync(path.join(dir, 'occupied.mp4'), 'utf8'), 'previous recording');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
