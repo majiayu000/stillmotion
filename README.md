@@ -38,7 +38,7 @@ cd stillmotion && npm install
 npx stillmotion --page examples/basic/index.html --root . --out bounce.mp4
 ```
 
-Open `examples/basic/index.html` through any local web server to watch it live; click to turn the sound on.
+Open `examples/basic/index.html` through any local web server to watch it live. Click the page to toggle sound, or Tab to the Sound button and press Enter or Space.
 
 ## Page contract
 

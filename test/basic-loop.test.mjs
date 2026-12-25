@@ -11,9 +11,13 @@ function example() {
   let elapsed = 0, frame, click;
   const notes = [];
   const clock = {};
+  const hint = {
+    pressed: null,
+    setAttribute(name, value) { if (name === 'aria-pressed') this.pressed = value; },
+  };
   const page = loadScripts(['audio.js', 'capture.js'], {
     performance: { now: () => 123 + elapsed },
-    document: { getElementById: () => clock },
+    document: { getElementById: (id) => id === 'hint' ? hint : clock },
     addEventListener(name, fn) { if (name === 'click') click = fn; },
     requestAnimationFrame(fn) { frame = fn; },
     AudioContext: class extends FakeAudioContext { resume() {} },
@@ -22,7 +26,7 @@ function example() {
   page.Stillmotion.voices = { pluck(ctx, out, at, cue) { notes.push(cue.t); } };
   vm.runInContext(script, page);
   return {
-    notes, clock,
+    notes, clock, hint,
     tick(ms) { elapsed = ms; frame(); },
     toggle(ms) { elapsed = ms; click(); },
   };
@@ -52,4 +56,18 @@ test('clicking before a loop’s first frame schedules once and muting survives 
   page.tick(8016);
   page.tick(12000);
   assert.equal(page.notes.length, 4);
+});
+
+test('sound has a native toggle button that reports the player state', () => {
+  const button = html.match(/<button\b([^>]+)>Sound<\/button>/i);
+  assert.ok(button, 'keyboard users need a focusable native sound button');
+  assert.match(button[1], /\bid="hint"/);
+  assert.match(button[1], /\baria-pressed="false"/);
+  const page = example();
+  page.toggle(1000);
+  assert.equal(page.hint.pressed, 'true');
+  page.tick(4000);
+  assert.equal(page.hint.pressed, 'true');
+  page.toggle(4500);
+  assert.equal(page.hint.pressed, 'false');
 });
