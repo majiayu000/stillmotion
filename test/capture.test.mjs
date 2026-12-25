@@ -263,9 +263,11 @@ test('initial SMIL geometry is frozen before audio preparation and sampled at fr
   assert.deepEqual(seen, [0, 0.5]);
 });
 
-test('ordinary playback does not pause SMIL during installation', () => {
+test('ordinary playback keeps capture-only styles inactive while registering the hook', () => {
   const page = fakePage('');
   page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update() {} });
+  assert.equal(page.classes.has('capture'), false);
+  assert.equal(typeof page.sandbox.capture.renderAt, 'function');
   assert.deepEqual(page.svgCalls, []);
 });
 
