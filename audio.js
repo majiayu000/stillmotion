@@ -134,8 +134,10 @@
       }
       return this.on;
     }
+    // Let callers wait for the audio state transition and handle browser errors.
     pause(paused) {
-      if (this.ctx) paused ? this.ctx.suspend() : this.ctx.resume();
+      if (!this.ctx) return Promise.resolve();
+      return paused ? this.ctx.suspend() : this.ctx.resume();
     }
   }
 
