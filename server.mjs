@@ -37,7 +37,13 @@ export async function startStaticServer(root) {
   const server = createServer(async (req, res) => {
     let file, directoryPath;
     try {
-      const urlPath = decodeURIComponent(new URL(req.url, 'http://local').pathname);
+      const parsed = new URL(req.url, 'http://local');
+      // A raw origin-form request beginning with multiple slashes still names
+      // a local path. Do not let URL's network-path interpretation drop its
+      // first segment. Keep the existing malformed URL validation above.
+      const pathname = req.url.startsWith('//')
+        ? new URL(`http://local${req.url}`).pathname : parsed.pathname;
+      const urlPath = decodeURIComponent(pathname);
       // path.resolve strips trailing separators. Keep the request's directory intent.
       directoryPath = urlPath.endsWith('/') || urlPath.endsWith(path.sep);
       file = resolveDecodedInside(base, urlPath);

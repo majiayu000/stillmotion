@@ -287,3 +287,25 @@ test('static asset requests preserve trailing directory separators', async () =>
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('static server preserves repeated leading slashes in origin-form HTTP paths', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-leading-slashes-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    await mkdir(path.join(dir, 'folder'));
+    await writeFile(path.join(dir, 'folder', 'scene.html'), 'nested');
+    await writeFile(path.join(dir, 'scene.html'), 'root');
+    for (const raw of ['//folder/scene.html', '///folder/scene.html?capture=1']) {
+      assert.deepEqual(await get(origin, raw), { status: 200, type: 'text/html', body: 'nested' }, raw);
+      assert.deepEqual(await get(origin, raw, 'HEAD'), {
+        status: 200, type: 'text/html', body: '', length: '6',
+      }, raw);
+    }
+    assert.deepEqual(await get(origin, '/scene.html'), { status: 200, type: 'text/html', body: 'root' });
+    assert.equal((await get(origin, '//folder/missing.html')).status, 404);
+    assert.equal((await get(origin, '//[broken')).status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
