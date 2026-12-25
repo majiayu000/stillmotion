@@ -37,12 +37,17 @@ export async function startStaticServer(root) {
   const server = createServer(async (req, res) => {
     let file, directoryPath;
     try {
-      const parsed = new URL(req.url, 'http://local');
-      // A raw origin-form request beginning with multiple slashes still names
-      // a local path. Do not let URL's network-path interpretation drop its
-      // first segment. Keep the existing malformed URL validation above.
-      const pathname = req.url.startsWith('//')
-        ? new URL(`http://local${req.url}`).pathname : parsed.pathname;
+      const local = 'http://local';
+      let target = req.url;
+      if (target.startsWith('//')) {
+        // Origin-form starts with a path, even after repeated slashes. A valid
+        // path segment (e.g. "My%20slides" or "v1.2") need not be a valid host.
+        const first = target.replace(/^\/+/, '').split(/[/?#]/, 1)[0];
+        // Retain the existing URL validation for non-path spellings such as "//[broken".
+        if (!/^[a-z\d._~!$&'()*+,;=:@%-]*$/i.test(first)) new URL(target, local);
+        target = local + target;
+      }
+      const pathname = new URL(target, local).pathname;
       const urlPath = decodeURIComponent(pathname);
       // path.resolve strips trailing separators. Keep the request's directory intent.
       directoryPath = urlPath.endsWith('/') || urlPath.endsWith(path.sep);

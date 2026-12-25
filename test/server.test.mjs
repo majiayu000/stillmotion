@@ -309,3 +309,25 @@ test('static server preserves repeated leading slashes in origin-form HTTP paths
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('repeated slash origin paths can start with a filesystem name that is not a host', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-asset-names-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    for (const folder of ['My slides', '100% ready', 'v1.2']) {
+      await mkdir(path.join(dir, folder));
+      await writeFile(path.join(dir, folder, 'slide.html'), 'scene');
+      const name = encodeURIComponent(folder);
+      for (const prefix of ['/', '//', '///']) {
+        const raw = prefix + name + '/slide.html?capture=1';
+        assert.deepEqual(await get(origin, raw), { status: 200, type: 'text/html', body: 'scene' }, raw);
+        assert.deepEqual(await get(origin, raw, 'HEAD'), {
+          status: 200, type: 'text/html', body: '', length: '5',
+        }, raw);
+      }
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
