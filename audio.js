@@ -179,7 +179,10 @@
     });
     const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
-    resolvedTracks.forEach(([base, resolved]) => scheduleResolved(master, base, resolved, voices, 0));
+    // If the track started before this render, resume it at timeline zero.
+    // Passing the negative base to Web Audio would produce invalid start times.
+    resolvedTracks.forEach(([base, resolved]) =>
+      scheduleResolved(master, Math.max(0, base), resolved, voices, Math.max(0, -base)));
     return encodeWav(await oc.startRendering());
   }
 

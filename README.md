@@ -125,6 +125,8 @@ button.onclick = () => player.toggle(cues, currentSeconds);
 
 Other helpers on `Stillmotion.audio`: `schedule(out, base, cues, voices, from)`, `env`, `osc`, `noise`, `makeMaster`, `encodeWav`, `renderWavBase64(totalSec, tracks, voices, sampleRate)`.
 
+For offline tracks, `base` is the track start in seconds on the export timeline. A negative `base` starts the render partway into that track: earlier one-shots are skipped and overlapping sustained cues are shortened to their remaining duration.
+
 `encodeWav(buffer)` returns a base64-encoded 16-bit stereo PCM WAV. A mono AudioBuffer is copied to both channels.
 
 ## CLI
