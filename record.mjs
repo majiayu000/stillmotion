@@ -121,6 +121,12 @@ if (existingOutput?.isDirectory()) {
   console.error('stillmotion: --out must name a file, not a directory');
   process.exit(1);
 }
+// Publishing renames a staged regular file over the destination. Do not
+// destroy existing sockets, named pipes or device nodes in that operation.
+if (existingOutput && !existingOutput.isFile() && !existingOutput.isSymbolicLink()) {
+  console.error('stillmotion: --out cannot name a special filesystem entry');
+  process.exit(1);
+}
 const rootInfo = await stat(root).catch((error) => {
   if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
 });
