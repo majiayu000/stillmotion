@@ -1,8 +1,8 @@
 // Opt-in integration check: real Chrome frames, ffmpeg encoding and ffprobe streams.
 // Kept outside test/ so the ordinary unit suite needs no browser or encoder.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +85,30 @@ Stillmotion.installCapture({ duration: 1000, svg, update(t) {
 } });
 </script>`);
   record(smil, scratch, path.join(scratch, 'smil.mp4'), true);
+
+  // Even when ffmpeg can produce a file, it must contain the screenshot video
+  // and, when supplied, the soundtrack. A failed export preserves the old file.
+  const imageAudio = path.join(scratch, 'image-instead-of-audio.html');
+  await writeFile(imageAudio, `<!doctype html><script src="capture.js"></script><script>
+Stillmotion.installCapture({ duration: 100, update() {}, audio() {
+  return document.createElement('canvas').toDataURL('image/png').split(',')[1];
+} });
+</script>`);
+  for (const [page, name, diagnostic] of [
+    [smil, 'audio-only.aac', /adts|only audio/i],
+    [imageAudio, 'missing-audio.mp4', /matches no streams/i],
+  ]) {
+    const output = path.join(scratch, name);
+    await writeFile(output, 'previous recording');
+    const child = spawnSync(process.execPath, [path.join(root, 'record.mjs'),
+      '--page', page, '--root', scratch, '--out', output, '--seconds', '0.1',
+      '--fps', '10', '--width', '320', '--height', '180', ...chromeArgs,
+    ], { cwd: root, encoding: 'utf8', timeout: 60_000 });
+    if (child.error) throw child.error;
+    assert.equal(child.status, 1, child.stderr);
+    assert.match(child.stderr, diagnostic);
+    assert.equal(await readFile(output, 'utf8'), 'previous recording');
+  }
   // A computed seek point can differ from an authored decimal cue by one
   // floating-point step. It must still render the audible cue, not silence.
   await copyFile(path.join(root, 'audio.js'), path.join(scratch, 'audio.js'));
