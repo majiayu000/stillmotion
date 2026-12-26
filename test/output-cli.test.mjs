@@ -101,6 +101,7 @@ test('CLI resolves intermediate output parents through the filesystem on POSIX',
       mkdirSync(path.join(dir, 'exports', 'occupied.mp4'));
       writeFileSync(path.join(dir, 'occupied.mp4'), 'previous recording');
       writeFileSync(path.join(dir, 'regular-file'), '');
+      symlinkSync('regular-file', path.join(dir, 'file-alias'));
 
       const diagnose = (out) => {
         // A missing page ends valid output cases without launching the browser.
@@ -113,8 +114,9 @@ test('CLI resolves intermediate output parents through the filesystem on POSIX',
       // alias/.. refers to exports. Resolving it lexically would select a
       // replaceable recording instead of detecting the intended directory.
       assert.equal(diagnose('alias/../occupied.mp4'), 'stillmotion: --out must name a file, not a directory');
-      for (const parent of ['missing', 'regular-file']) {
+      for (const parent of ['missing', 'regular-file', 'file-alias']) {
         assert.match(diagnose(`${parent}/../occupied.mp4`), /^stillmotion: --out needs an existing parent directory/);
+        assert.match(diagnose(`${dir}/${parent}/../occupied.mp4`), /^stillmotion: --out needs an existing parent directory/);
       }
       assert.equal(diagnose('exports/nested/../free.mp4'), 'stillmotion: --page must name an existing file');
       assert.equal(readFileSync(path.join(dir, 'occupied.mp4'), 'utf8'), 'previous recording');
