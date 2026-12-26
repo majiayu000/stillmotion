@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-test('CLI rejects symlinked pages outside the served root before launching Chrome', () => {
+test('CLI accepts pages under a root alias and rejects symlinks leading outside it', () => {
   const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'stillmotion-page-canonical-')));
   try {
@@ -36,6 +36,18 @@ test('CLI rejects symlinked pages outside the served root before launching Chrom
         assert.match(result.stderr, /Browser was not found|executablePath/);
       }
     }
+    // A caller can spell the page under the physical directory even when the
+    // HTTP root is its alias; checking the final symlink target still matters.
+    for (const page of ['inside.html', 'internal.html']) {
+      const result = run('alias', `site/${page}`);
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Browser was not found|executablePath/);
+    }
+    const outside = run('alias', 'site/external.html');
+    assert.equal(outside.error, undefined);
+    assert.equal(outside.status, 1);
+    assert.equal(outside.stderr.trim(), `stillmotion: --page must be inside --root (${path.join(dir, 'alias')})`);
     assert.deepEqual(mismatched, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });

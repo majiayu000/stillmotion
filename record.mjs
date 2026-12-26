@@ -172,10 +172,12 @@ if (!rootInfo?.isDirectory()) {
 function outsideRoot(relative) {
   return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
+const canonicalRoot = await realpath(root);
 let relPage = path.relative(root, pagePath);
-if (outsideRoot(relPage) && pagePath !== path.resolve(opt.page)) {
-  // A corrected physical page can still belong to a root supplied by alias.
-  relPage = path.relative(await realpath(root), pagePath);
+if (outsideRoot(relPage)) {
+  // The caller may have used the root's physical name for the page, but an
+  // alias for --root. Keep the page's own spelling for relative asset URLs.
+  relPage = path.relative(canonicalRoot, pagePath);
 }
 if (outsideRoot(relPage)) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
@@ -193,7 +195,6 @@ if (!pageInfo?.isFile()) {
 // The static server also checks canonical containment. Diagnose an unservable
 // symlinked entry page before launching Chrome, retaining the original URL path.
 const canonicalPage = await realpath(pagePath);
-const canonicalRoot = await realpath(root);
 if (outsideRoot(path.relative(canonicalRoot, canonicalPage))) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
