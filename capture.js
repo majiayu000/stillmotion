@@ -106,7 +106,10 @@
     if (audio !== undefined && typeof audio !== 'function') throw new TypeError('capture.audio must be a function when provided');
     if (!Number.isFinite(duration) || duration <= 0) throw new TypeError('capture.duration must be a positive finite number of milliseconds');
 
-
+    // Validate the supplied clock before adding capture styles or freezing animations.
+    if (svg && (typeof svg.pauseAnimations !== 'function' || typeof svg.setCurrentTime !== 'function')) {
+      throw new TypeError('capture.svg must provide pauseAnimations() and setCurrentTime()');
+    }
     const seek = createSeek();
     // Audio preparation and page loading can outlast a finite animation.
     // Freeze those already present now, before they disappear from getAnimations().
