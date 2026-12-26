@@ -106,9 +106,15 @@ async function resolveInput(value, flag, expected) {
   // Let the filesystem walk through the final ".." first. path.resolve()
   // alone can discard a missing directory or climb the wrong side of a link.
   const prefix = parts.slice(0, lastParent + 1).join(path.sep);
-  const canonical = async (name) => realpath(name).catch((error) => {
-    if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
-  });
+  const canonical = async (name) => {
+    try {
+      // macOS realpath can discard a non-directory component before "..".
+      // stat the authored walk first, rather than its canonical result.
+      if ((await stat(name)).isDirectory()) return await realpath(name);
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
+    }
+  };
   const physical = await canonical(prefix);
   if (!physical) {
     console.error(`stillmotion: --${flag} must name an existing ${expected}`);
@@ -133,8 +139,7 @@ if (hasDirectorySuffix(opt.out)) {
 const requestedParent = path.dirname(opt.out);
 let outputParent;
 try {
-  const parent = await realpath(requestedParent);
-  if ((await stat(parent)).isDirectory()) outputParent = parent;
+  if ((await stat(requestedParent)).isDirectory()) outputParent = await realpath(requestedParent);
 } catch (error) {
   if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) throw error;
 }

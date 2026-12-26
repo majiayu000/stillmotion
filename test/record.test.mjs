@@ -57,7 +57,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
     realpath: async (file) => path.resolve(file),
     lstat: async (file) => ({ isDirectory: () => false, isFile: () => file !== state.encoders.at(-1)?.args.at(-1) || stagedFileType === "file" }),
     stat: async (file) => ({
-      isDirectory: () => file === path.resolve('.'),
+      isDirectory: () => path.resolve(file) === path.resolve('.'),
       isFile: () => file === path.resolve('fixture.html'),
     }),
 
@@ -111,7 +111,7 @@ for (const failure of ['launch', 'mkdtemp']) {
       realpath: async (file) => path.resolve(file),
       lstat: async () => ({ isDirectory: () => false, isFile: () => true }),
       stat: async (file) => ({
-        isDirectory: () => file === path.resolve('.'),
+        isDirectory: () => path.resolve(file) === path.resolve('.'),
         isFile: () => file === path.resolve('fixture.html'),
       }),
       tmpdir: () => '/tmp',
