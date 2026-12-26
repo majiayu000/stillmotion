@@ -163,10 +163,19 @@ Stillmotion.installCapture({ duration: 100, update() {}, async audio() {
   return btoa(atob(wav).slice(0, 44 + 400 * 4)); // 50ms of the promised 100ms
 } });
 </script>`);
+  // Valid 8 kHz stereo PCM metadata, but no samples. Stream mapping alone
+  // accepts this input and can leave a successful MP4 without an audio track.
+  const emptyAudio = path.join(scratch, 'empty-audio.html');
+  await writeFile(emptyAudio, `<!doctype html><script src="capture.js"></script><script>
+Stillmotion.installCapture({ duration: 100, update() {}, audio() {
+  return 'UklGRiQAAABXQVZFZm10IBAAAAABAAIAQB8AAAB9AAAEABAAZGF0YQAAAAA=';
+} });
+</script>`);
   for (const [page, name, diagnostic] of [
     [smil, 'audio-only.aac', /adts|only audio/i],
     [imageAudio, 'missing-audio.mp4', /matches no streams/i],
     [truncatedAudio, 'truncated-audio.mp4', /corrupt|invalid data/i],
+    [emptyAudio, 'empty-audio.mp4', /empty output/i],
   ]) {
     const output = path.join(scratch, name);
     await writeFile(output, 'previous recording');
