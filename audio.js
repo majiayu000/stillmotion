@@ -50,9 +50,13 @@
     return Array.from(cues, (c, index) => {
       if (!Number.isFinite(c.t)) throw new TypeError(`Cue ${index + 1}: t must be a finite number`);
       if (c.dur != null && !Number.isFinite(c.dur)) throw new TypeError(`Cue ${index + 1}: dur must be a finite number`);
-      const voice = voices[c.kind];
-      if (!voice) throw new Error(`Unknown voice "${c.kind}"`);
-      if (typeof voice !== 'function') throw new TypeError(`Voice "${c.kind}" must be a function`);
+      const kind = c.kind;
+      // Object methods aren't fallback voices. A table may explicitly register
+      // one of those names; ordinary inherited voice names remain supported.
+      const voice = Object.hasOwn(Object.prototype, kind) && !Object.hasOwn(voices, kind)
+        ? undefined : voices[kind];
+      if (!voice) throw new Error(`Unknown voice "${kind}"`);
+      if (typeof voice !== 'function') throw new TypeError(`Voice "${kind}" must be a function`);
       return [c, voice];
     });
   }
