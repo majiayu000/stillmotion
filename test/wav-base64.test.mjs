@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadScripts } from './helpers.mjs';
+import { FakeAudioContext, loadScripts } from './helpers.mjs';
 
 function encoder(native) {
   const calls = { direct: 0, binary: 0 };
@@ -52,7 +52,7 @@ test('mono WAV reads and quantizes each sample once while duplicating exact PCM 
     },
   });
   const { audio } = loadScripts(['audio.js'], {
-    Math: { max: Math.max, min(...args) { clamps++; return Math.min(...args); } },
+    Math: Object.assign(Object.create(Math), { min(...args) { clamps++; return Math.min(...args); } }),
   }).Stillmotion;
   const encode = (numberOfChannels, getChannelData) =>
     audio.encodeWav({ sampleRate: 48000, length, numberOfChannels, getChannelData });
@@ -65,4 +65,46 @@ test('mono WAV reads and quantizes each sample once while duplicating exact PCM 
   clamps = 0;
   assert.equal(result, encode(2, () => samples));
   assert.equal(clamps, length * 2);
+});
+
+function header(wav) {
+  const bytes = Buffer.from(wav, 'base64');
+  return [bytes.readUInt32LE(24), bytes.readUInt32LE(28), bytes.readUInt32LE(40)];
+}
+
+test('encodeWav uses the same whole-Hz PCM rate for both header fields', () => {
+  const { audio } = loadScripts(['audio.js']).Stillmotion;
+  for (const [input, expected] of [[8000.25, 8000], [8000.75, 8001], [48000, 48000]]) {
+    const wav = audio.encodeWav({
+      sampleRate: input, length: 1, numberOfChannels: 1,
+      getChannelData: () => new Float32Array(1),
+    });
+    assert.deepEqual(header(wav), [expected, expected * 4, 4]);
+  }
+});
+
+test('offline rendering uses the encoded PCM rate for its clock and sample count', async () => {
+  let context;
+  class OfflineAudioContext extends FakeAudioContext {
+    constructor(channels, length, sampleRate) {
+      super(sampleRate);
+      context = [sampleRate, length];
+      this.buffer = this.createBuffer(channels, length, sampleRate);
+    }
+    async startRendering() { return this.buffer; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext }).Stillmotion;
+  for (const [input, expected] of [[8000.25, 8000], [8000.75, 8001]]) {
+    const wav = await audio.renderWavBase64(1, [], {}, input);
+    assert.deepEqual(context, [expected, expected]);
+    assert.deepEqual(header(wav), [expected, expected * 4, expected * 4]);
+  }
+});
+
+test('WAV rejects rates that cannot fit its whole-Hz stereo PCM fields', async () => {
+  const { audio } = loadScripts(['audio.js']).Stillmotion;
+  for (const sampleRate of [0.25, 0x40000000]) {
+    assert.throws(() => audio.encodeWav({ sampleRate, length: 1, numberOfChannels: 1, getChannelData: () => [0] }), /cannot be represented/);
+    await assert.rejects(audio.renderWavBase64(0.001, [], {}, sampleRate), /cannot be represented/);
+  }
 });
