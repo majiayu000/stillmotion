@@ -51,14 +51,18 @@
       for (const a of animations(existingOnly)) {
         let clock = clocks.get(a);
         const rate = a.playbackRate ?? 1;
+        if (!clock && existingOnly) continue;
+        const end = a.effect?.getComputedTiming().endTime;
         if (!clock) {
-          if (existingOnly) continue;
           // A finite animation playing backwards starts at its effect end.
-          const end = rate < 0 ? a.effect?.getComputedTiming().endTime : 0;
-          clock = { frame: t, position: Number.isFinite(end) ? end : 0, rate };
+          clock = { frame: t, position: rate < 0 && Number.isFinite(end) ? end : 0, rate };
           clocks.set(a, clock);
         }
-        const position = clock.position + (t - clock.frame) * clock.rate;
+        const elapsedPosition = clock.position + (t - clock.frame) * clock.rate;
+        // A finished timeline holds at its playback boundary. Reversing later
+        // must start there, not outside the effect after a long virtual frame.
+        const position = clock.rate < 0 ? Math.max(0, elapsedPosition)
+          : clock.rate > 0 && Number.isFinite(end) ? Math.min(end, elapsedPosition) : elapsedPosition;
         // Re-anchor only when the author changes speed. The elapsed interval
         // used the old rate, and a second seek at this timestamp must not jump.
         if (clock.rate !== rate) Object.assign(clock, { frame: t, position, rate });
