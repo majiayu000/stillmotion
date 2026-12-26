@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -25,6 +25,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   sandbox.Stillmotion.installCapture({ duration: 100, update: (t) => {
     state.frames.push(t);
     if (updateError) state.onPageError(updateError);
+    updatePage?.(sandbox, t);
     if (deferredFrameFonts) document.fonts.ready = deferredFrameFonts.promise;
   }, audio: typeof audio === 'function' ? audio : undefined });
   // Pages can supply properties independently of the helper contract.
@@ -423,6 +424,26 @@ test('recorder waits for fonts loaded by a frame update before screenshot', asyn
   try {
     assert.deepEqual(state.frames, [0]);
     assert.equal(state.screenshots, 0, 'font loading started by renderAt must settle before screenshot');
+  } finally {
+    fonts.resolve();
+    await finished;
+  }
+  assert.equal(state.screenshots, 1);
+});
+
+test('recorder waits for fonts introduced in nested same-origin frames', async () => {
+  const fonts = Promise.withResolvers();
+  const { state, finished } = record(undefined, { duration: 10, updatePage(win) {
+    // An inaccessible sibling must neither abort recording nor hide later frames.
+    win.length = 2;
+    win[0] = { get document() { throw new DOMException('Blocked', 'SecurityError'); } };
+    win[1] = { document: { fonts: { ready: Promise.resolve() } }, length: 1,
+      0: { document: { fonts: { ready: fonts.promise } }, length: 0 } };
+  } });
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    assert.deepEqual(state.frames, [0]);
+    assert.equal(state.screenshots, 0, 'nested frame fonts must settle before screenshot');
   } finally {
     fonts.resolve();
     await finished;
