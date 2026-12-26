@@ -285,7 +285,8 @@ try {
   const encoderDuration = durationSec < 1e-6 ? '1us' : String(durationSec);
 
   const ff = spawn('ffmpeg', [
-    '-y', '-loglevel', 'error',
+    // A recoverable decode error can otherwise exit zero and publish a partial soundtrack.
+    '-y', '-loglevel', 'error', '-xerror',
     '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
     ...(hasAudio ? ['-i', wav] : []),
     // Require the screenshot stream and the authored soundtrack (when present).

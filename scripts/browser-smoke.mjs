@@ -151,9 +151,19 @@ Stillmotion.installCapture({ duration: 100, update() {}, audio() {
   return document.createElement('canvas').toDataURL('image/png').split(',')[1];
 } });
 </script>`);
+  // A valid WAV header and whole PCM samples are not enough: the file may
+  // end before the declared data chunk does. Do not publish the decoded prefix.
+  const truncatedAudio = path.join(scratch, 'truncated-audio.html');
+  await writeFile(truncatedAudio, `<!doctype html><script src="capture.js"></script><script src="audio.js"></script><script>
+Stillmotion.installCapture({ duration: 100, update() {}, async audio() {
+  const wav = await Stillmotion.audio.renderWavBase64(0.1, [], {}, 8000);
+  return btoa(atob(wav).slice(0, 44 + 400 * 4)); // 50ms of the promised 100ms
+} });
+</script>`);
   for (const [page, name, diagnostic] of [
     [smil, 'audio-only.aac', /adts|only audio/i],
     [imageAudio, 'missing-audio.mp4', /matches no streams/i],
+    [truncatedAudio, 'truncated-audio.mp4', /corrupt|invalid data/i],
   ]) {
     const output = path.join(scratch, name);
     await writeFile(output, 'previous recording');
