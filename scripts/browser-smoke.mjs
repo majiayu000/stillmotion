@@ -44,6 +44,23 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
 } });
 </script></body></html>`);
   record(silent, scratch, path.join(scratch, 'silent.mp4'), false);
+  // CSS animation rates can change during a capture without jumping back to frame zero.
+  const ratePage = path.join(scratch, 'playback-rate.html');
+  await writeFile(ratePage, `<!doctype html>
+<style>@keyframes fade {from {opacity:0} to {opacity:1}} #box {animation:fade 1s linear both}</style>
+<div id="box"></div><script src="capture.js"></script><script>
+const box = document.getElementById("box"), animation = box.getAnimations()[0];
+animation.playbackRate = 2;
+Stillmotion.installCapture({ duration:1000, update(t) {
+  const expected = {0:0, 250:0.5, 500:0.5, 750:0.25}[t];
+  const seen = Number(getComputedStyle(box).opacity);
+  if (Math.abs(seen - expected) > 0.001)
+    throw Error("At " + t + "ms: expected opacity " + expected + ", got " + seen);
+  if (t === 250) animation.playbackRate = 0;
+  if (t === 500) animation.playbackRate = -1;
+}});
+</script>`);
+  record(ratePage, scratch, path.join(scratch, 'playback-rate.mp4'), false, { seconds: 1, fps: 4, frames: 4 });
   // An exact half frame rounds up, unlike a clip just below that boundary.
   record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
   record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });
