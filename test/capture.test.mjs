@@ -351,3 +351,29 @@ test('new nested open shadow roots share frame time and keep their own animation
   assert.deepEqual(seen, [200]);
   assert.equal(animation.currentTime, 200);
 });
+
+test('a non-SMIL element cannot partially enable capture mode', () => {
+  const page = fakePage('?capture=1');
+  const anim = page.anim();
+  page.animations.push(anim);
+  const install = svg => page.sandbox.Stillmotion.installCapture({ duration: 500, update() {}, svg });
+
+  const incomplete = { pauseAnimations() { assert.fail('must not pause an invalid SVG clock'); } };
+  for (const wrongElement of [{}, incomplete, { setCurrentTime() {} }]) {
+    assert.throws(() => install(wrongElement), { name: 'TypeError' });
+    assert.equal(page.classes.has('capture'), false);
+    assert.equal(anim.paused, false);
+    assert.equal(anim.currentTime, null);
+    assert.equal(page.sandbox.capture, undefined);
+  }
+
+  // document.querySelector('svg') can legitimately return null on a CSS-only page.
+  install(null);
+  assert.equal(anim.paused, true);
+  const previous = page.sandbox.capture;
+  const added = page.anim();
+  page.animations.push(added);
+  assert.throws(() => install({}), /capture\.svg/);
+  assert.equal(page.sandbox.capture, previous);
+  assert.equal(added.paused, false);
+});
