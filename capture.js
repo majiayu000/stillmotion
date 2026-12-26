@@ -5,6 +5,8 @@
 // Loaded as a classic script; attaches itself to window.Stillmotion.
 (() => {
   const isCapture = new URLSearchParams(location.search).has('capture');
+  // Reinstalling capture starts a fresh clock even if the previous hook paused it.
+  const recorderPaused = new WeakSet();
   function createSeek() {
     const clocks = new WeakMap();
     let lastSeek = new Set();
@@ -45,15 +47,31 @@
       // Observe the previous pass before discovering new animations, so replay
       // after an observed cancellation starts a new virtual clock.
       for (const a of lastSeek) {
-        if (a.playState === 'idle') clocks.delete(a);
+        if (a.playState === 'idle') {
+          clocks.delete(a);
+          recorderPaused.delete(a);
+        }
       }
       if (!existingOnly) lastSeek = new Set();
       for (const a of animations(existingOnly)) {
         let clock = clocks.get(a);
         const rate = a.playbackRate ?? 1;
         if (!clock && existingOnly) continue;
+        // An animation paused by the page may be a manually scrubbed pose.
+        // Leave its time alone until the page starts it, including during update().
+        if (!clock && a.playState === 'paused' && !recorderPaused.has(a)) {
+          clock = { held: true };
+          clocks.set(a, clock);
+        }
+        if (clock?.held && a.playState === 'paused') {
+          if (!existingOnly) lastSeek.add(a);
+          continue;
+        }
         const end = a.effect?.getComputedTiming().endTime;
-        if (!clock) {
+        if (clock?.held) {
+          clock = { frame: t, position: a.currentTime ?? 0, rate };
+          clocks.set(a, clock);
+        } else if (!clock) {
           // A finite animation playing backwards starts at its effect end.
           clock = { frame: t, position: rate < 0 && Number.isFinite(end) ? end : 0, rate };
           clocks.set(a, clock);
@@ -68,7 +86,10 @@
         if (clock.rate !== rate) Object.assign(clock, { frame: t, position, rate });
         // Avoid repeating the pause operation when the animation is already paused.
         // Authored updates can resume it, so inspect its current state on each seek.
-        if (a.playState !== 'paused') a.pause();
+        if (a.playState !== 'paused') {
+          a.pause();
+          recorderPaused.add(a);
+        }
         a.currentTime = position;
         if (!existingOnly) lastSeek.add(a);
         hasPausedAnimations = true;
