@@ -147,9 +147,17 @@
     }
   }
 
+  function wavSampleRate(rate) {
+    if (!Number.isFinite(rate) || rate <= 0) throw new TypeError('WAV sample rate must be a positive finite number');
+    // PCM stores both whole samples/second and bytes/second as uint32.
+    const hz = Math.round(rate);
+    if (hz < 1 || hz * 4 > 0xffffffff) throw new RangeError('WAV sample rate cannot be represented in a stereo PCM header');
+    return hz;
+  }
+
   // 16-bit stereo PCM WAV, base64-encoded (so it can cross the Puppeteer boundary as a string)
   function encodeWav(buf) {
-    const sr = buf.sampleRate, n = buf.length, data = new DataView(new ArrayBuffer(44 + n * 4));
+    const sr = wavSampleRate(buf.sampleRate), n = buf.length, data = new DataView(new ArrayBuffer(44 + n * 4));
     const str = (o, s) => [...s].forEach((ch, k) => data.setUint8(o + k, ch.charCodeAt(0)));
     str(0, 'RIFF'); data.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt ');
     data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 2, true);
@@ -170,9 +178,9 @@
   }
 
   // tracks: [{ base: start second, cues }] — rendered offline in one pass
-  async function renderWavBase64(totalSec, tracks, voices, sr = 44100) {
+  async function renderWavBase64(totalSec, tracks, voices, sampleRate = 44100) {
     if (!Number.isFinite(totalSec) || totalSec <= 0) throw new TypeError('WAV duration must be a positive finite number of seconds');
-    if (!Number.isFinite(sr) || sr <= 0) throw new TypeError('WAV sample rate must be a positive finite number');
+    const sr = wavSampleRate(sampleRate);
     // Keep partial samples, but don't add a whole sample when the product
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);

@@ -127,7 +127,7 @@ Other helpers on `Stillmotion.audio`: `schedule(out, base, cues, voices, from)`,
 
 For offline tracks, `base` is the track start in seconds on the export timeline. A negative `base` starts the render partway into that track: earlier one-shots are skipped and overlapping sustained cues are shortened to their remaining duration.
 
-`encodeWav(buffer)` returns a base64-encoded 16-bit stereo PCM WAV. A mono AudioBuffer is copied to both channels.
+`encodeWav(buffer)` returns a base64-encoded 16-bit stereo PCM WAV. A mono AudioBuffer is copied to both channels. WAV stores whole-Hz sample rates. Fractional rates are rounded to the nearest Hz in the header; offline renders use that same rate for the audio clock and sample count.
 
 ## CLI
 
