@@ -159,9 +159,18 @@
     return hz;
   }
 
+  function checkWavLength(length) {
+    // Stereo PCM uses four bytes per frame, plus 36 in the RIFF chunk size.
+    if (length > Math.floor((0xffffffff - 36) / 4)) {
+      throw new RangeError('WAV frame count exceeds the RIFF size limit');
+    }
+  }
+
   // 16-bit stereo PCM WAV, base64-encoded (so it can cross the Puppeteer boundary as a string)
   function encodeWav(buf) {
-    const sr = wavSampleRate(buf.sampleRate), n = buf.length, data = new DataView(new ArrayBuffer(44 + n * 4));
+    const sr = wavSampleRate(buf.sampleRate), n = buf.length;
+    checkWavLength(n);
+    const data = new DataView(new ArrayBuffer(44 + n * 4));
     const str = (o, s) => [...s].forEach((ch, k) => data.setUint8(o + k, ch.charCodeAt(0)));
     str(0, 'RIFF'); data.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt ');
     data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 2, true);
@@ -191,10 +200,7 @@
     // rounds slightly above a boundary (e.g. 0.07 * 44100).
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
-    // Stereo PCM uses four bytes per frame, plus 36 in the RIFF chunk size.
-    if (length > Math.floor((0xffffffff - 36) / 4)) {
-      throw new RangeError('WAV frame count exceeds the RIFF size limit');
-    }
+    checkWavLength(length);
     const resolvedTracks = tracks.map(({ base, cues }, index) => {
       if (!Number.isFinite(base)) throw new TypeError(`Track ${index + 1}: base must be a finite number`);
       return [base, resolveCues(cues, voices)];
