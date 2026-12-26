@@ -61,6 +61,25 @@ Stillmotion.installCapture({ duration:1000, update(t) {
 }});
 </script>`);
   record(ratePage, scratch, path.join(scratch, 'playback-rate.mp4'), false, { seconds: 1, fps: 4, frames: 4 });
+  // A same-origin iframe has a separate animation list and timeline constructors.
+  const framed = path.join(scratch, 'framed.html');
+  await writeFile(framed, `<!doctype html><iframe></iframe><script src="capture.js"></script><script>
+const frame = document.querySelector('iframe'), doc = frame.contentDocument;
+doc.body.innerHTML = '<div id="box"></div><div id="scroller" style="height:20px;overflow:auto"><div style="height:200px"></div></div>';
+const box = doc.getElementById('box'), scroller = doc.getElementById('scroller');
+const timed = box.animate([{opacity:0}, {opacity:1}], {duration:1000, fill:'both'});
+const scroll = box.animate([{color:'red'}, {color:'blue'}], {
+  timeline:new frame.contentWindow.ScrollTimeline({source:scroller}), duration:'auto'
+});
+Stillmotion.installCapture({duration:750, update(t) {
+  if (t === 500) {
+    const opacity = Number(frame.contentWindow.getComputedStyle(box).opacity);
+    if (timed.playState !== 'paused' || Math.abs(opacity - 0.5) > 0.001 || scroll.playState === 'paused')
+      throw Error('Unexpected iframe capture at ' + t + 'ms: ' + [opacity, timed.playState, scroll.playState]);
+  }
+}});
+</script>`);
+  record(framed, scratch, path.join(scratch, 'framed.mp4'), false, { seconds:0.75, fps:4, frames:3 });
   // An exact half frame rounds up, unlike a clip just below that boundary.
   record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
   record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });

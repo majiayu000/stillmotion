@@ -10,27 +10,37 @@
     let hasPausedAnimations = false;
     let hasPausedSvg = false;
 
-    let roots = [document];
+    let roots = [];
     function* animations(existingOnly) {
       if (!existingOnly) {
-        // Document.getAnimations() does not cross shadow boundaries. Rebuild
-        // after authored changes, including attachShadow() on an existing host.
-        roots = [document];
-        for (const root of roots) {
+        // Each shadow root and frame document has its own animation list.
+        // Rebuild after updates: new roots can appear on existing elements.
+        roots = [{ root: document, Scroll: window.ScrollTimeline }];
+        for (const { root, Scroll } of roots) {
           for (const element of root.querySelectorAll('*')) {
-            if (element.shadowRoot) roots.push(element.shadowRoot);
+            if (element.shadowRoot) roots.push({ root: element.shadowRoot, Scroll });
+            if (element.localName === 'iframe') {
+              // Unavailable and cross-origin frame documents are null.
+              const child = element.contentDocument;
+              if (child) roots.push({ root: child, Scroll: child.defaultView?.ScrollTimeline });
+            }
           }
         }
       }
-      for (const root of roots) yield* root.getAnimations();
+      for (const { root, Scroll } of roots) {
+        for (const animation of root.getAnimations()) {
+          // Scroll and view timelines use layout progress, not milliseconds.
+          // Their constructors can belong to the frame rather than our window.
+          const timeline = animation.timeline;
+          if ((Scroll && timeline instanceof Scroll) ||
+              (Scroll !== window.ScrollTimeline && window.ScrollTimeline && timeline instanceof window.ScrollTimeline)) continue;
+          yield animation;
+        }
+      }
     }
 
     function seekAnimations(t, existingOnly = false) {
       for (const a of animations(existingOnly)) {
-        // Scroll and view timelines derive progress from layout instead of
-        // milliseconds. Leave them live so update(t) can drive scroll position;
-        // assigning a numeric currentTime to them is invalid.
-        if (typeof ScrollTimeline !== 'undefined' && a.timeline instanceof ScrollTimeline) continue;
         let clock = clocks.get(a);
         const rate = a.playbackRate ?? 1;
         if (!clock) {
