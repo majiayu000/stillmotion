@@ -1,12 +1,12 @@
 // Frame-exact capture support. With ?capture=1 in the URL the page should drive itself from a virtual clock,
 // and the exporter calls window.capture.renderAt(t) before taking each screenshot.
-// Time-based CSS animations/transitions are paused and seeked relative to the moment they first appeared;
+// Time-based CSS animations/transitions are paused and seeked at their authored playback rates;
 // SMIL animations are seeked with setCurrentTime.
 // Loaded as a classic script; attaches itself to window.Stillmotion.
 (() => {
   const isCapture = new URLSearchParams(location.search).has('capture');
   function createSeek() {
-    const born = new WeakMap();
+    const clocks = new WeakMap();
     let hasPausedAnimations = false;
     let hasPausedSvg = false;
 
@@ -31,14 +31,23 @@
         // milliseconds. Leave them live so update(t) can drive scroll position;
         // assigning a numeric currentTime to them is invalid.
         if (typeof ScrollTimeline !== 'undefined' && a.timeline instanceof ScrollTimeline) continue;
-        if (!born.has(a)) {
+        let clock = clocks.get(a);
+        const rate = a.playbackRate ?? 1;
+        if (!clock) {
           if (existingOnly) continue;
-          born.set(a, t);
+          // A finite animation playing backwards starts at its effect end.
+          const end = rate < 0 ? a.effect?.getComputedTiming().endTime : 0;
+          clock = { frame: t, position: Number.isFinite(end) ? end : 0, rate };
+          clocks.set(a, clock);
         }
+        const position = clock.position + (t - clock.frame) * clock.rate;
+        // Re-anchor only when the author changes speed. The elapsed interval
+        // used the old rate, and a second seek at this timestamp must not jump.
+        if (clock.rate !== rate) Object.assign(clock, { frame: t, position, rate });
         // Avoid repeating the pause operation when the animation is already paused.
         // Authored updates can resume it, so inspect its current state on each seek.
         if (a.playState !== 'paused') a.pause();
-        a.currentTime = t - born.get(a);
+        a.currentTime = position;
         hasPausedAnimations = true;
       }
     }
