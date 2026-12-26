@@ -287,6 +287,8 @@ try {
   const ff = spawn('ffmpeg', [
     // A recoverable decode error can otherwise exit zero and publish a partial soundtrack.
     '-y', '-loglevel', 'error', '-xerror',
+    // A mapped stream can exist but produce no packets (e.g. a header-only WAV).
+    '-abort_on', 'empty_output_stream',
     '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
     ...(hasAudio ? ['-i', wav] : []),
     // Require the screenshot stream and the authored soundtrack (when present).
