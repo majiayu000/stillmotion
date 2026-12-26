@@ -51,16 +51,19 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
 <div id="box"></div><script src="capture.js"></script><script>
 const box = document.getElementById("box"), animation = box.getAnimations()[0];
 animation.playbackRate = 2;
-Stillmotion.installCapture({ duration:1000, update(t) {
-  const expected = {0:0, 250:0.5, 500:0.5, 750:0.25}[t];
+Stillmotion.installCapture({ duration:2000, update(t) {
+  const expected = {0:0, 250:0.5, 500:0.5, 750:0.25, 1000:0, 1250:1, 1500:1, 1750:0.5}[t];
   const seen = Number(getComputedStyle(box).opacity);
   if (Math.abs(seen - expected) > 0.001)
     throw Error("At " + t + "ms: expected opacity " + expected + ", got " + seen);
   if (t === 250) animation.playbackRate = 0;
   if (t === 500) animation.playbackRate = -1;
+  if (t === 750) animation.playbackRate = -4;
+  if (t === 1000) animation.playbackRate = 4;
+  if (t === 1500) animation.playbackRate = -2;
 }});
 </script>`);
-  record(ratePage, scratch, path.join(scratch, 'playback-rate.mp4'), false, { seconds: 1, fps: 4, frames: 4 });
+  record(ratePage, scratch, path.join(scratch, 'playback-rate.mp4'), false, { seconds: 2, fps: 4, frames: 8 });
   // A same-origin iframe has a separate animation list and timeline constructors.
   const framed = path.join(scratch, 'framed.html');
   await writeFile(framed, `<!doctype html><iframe></iframe><script src="capture.js"></script><script>

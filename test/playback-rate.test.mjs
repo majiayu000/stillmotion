@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './helpers.mjs';
 
-function scene(rate, changeRate) {
+function scene(rate, changeRate, endTime = 1000) {
   const animation = {
     playbackRate: rate, playState: 'running', currentTime: 0,
-    effect: { getComputedTiming: () => ({ endTime: 1000 }) },
+    effect: { getComputedTiming: () => ({ endTime }) },
     pause() { this.playState = 'paused'; },
   };
   const document = {
@@ -14,7 +14,7 @@ function scene(rate, changeRate) {
   };
   const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
   const sampled = [];
-  page.Stillmotion.installCapture({ duration: 1000, update(t) {
+  page.Stillmotion.installCapture({ duration: 6000, update(t) {
     sampled.push(animation.currentTime);
     changeRate?.(animation, t);
   } });
@@ -38,4 +38,22 @@ test('changing playback rate preserves the virtual position at that frame', () =
   for (const t of [0, 100, 200, 300]) render(t);
   assert.deepEqual(sampled, [0, 200, 200, 150]);
   assert.equal(animation.currentTime, 150);
+});
+
+test('reversing after a finite animation finishes moves away from its held boundary immediately', () => {
+  for (const direction of [1, -1]) {
+    const { render, sampled } = scene(direction, (animation, t) => {
+      if (t === 5000) animation.playbackRate = -direction;
+    });
+    for (const t of [0, 1000, 5000, 5500]) render(t);
+    assert.deepEqual(sampled, direction > 0 ? [0, 1000, 1000, 500] : [1000, 0, 0, 500]);
+  }
+});
+
+test('an infinite effect does not acquire a finite forward boundary', () => {
+  const { render, sampled } = scene(2, (animation, t) => {
+    if (t === 5000) animation.playbackRate = -1;
+  }, Infinity);
+  for (const t of [0, 5000, 5500]) render(t);
+  assert.deepEqual(sampled, [0, 10000, 9500]);
 });
