@@ -7,6 +7,7 @@
   const isCapture = new URLSearchParams(location.search).has('capture');
   function createSeek() {
     const clocks = new WeakMap();
+    let lastSeek = new Set();
     let hasPausedAnimations = false;
     let hasPausedSvg = false;
 
@@ -40,6 +41,13 @@
     }
 
     function seekAnimations(t, existingOnly = false) {
+      // cancel() makes an animation idle and removes it from getAnimations().
+      // Observe the previous pass before discovering new animations, so replay
+      // after an observed cancellation starts a new virtual clock.
+      for (const a of lastSeek) {
+        if (a.playState === 'idle') clocks.delete(a);
+      }
+      if (!existingOnly) lastSeek = new Set();
       for (const a of animations(existingOnly)) {
         let clock = clocks.get(a);
         const rate = a.playbackRate ?? 1;
@@ -58,6 +66,7 @@
         // Authored updates can resume it, so inspect its current state on each seek.
         if (a.playState !== 'paused') a.pause();
         a.currentTime = position;
+        if (!existingOnly) lastSeek.add(a);
         hasPausedAnimations = true;
       }
     }
