@@ -166,8 +166,10 @@
     const L = buf.getChannelData(0), R = buf.numberOfChannels === 1 ? null : buf.getChannelData(1);
     for (let k = 0; k < n; k++) {
       const left = Math.max(-1, Math.min(1, L[k])) * 0x7fff;
-      data.setInt16(44 + k * 4, left, true);
-      data.setInt16(46 + k * 4, R === null ? left : Math.max(-1, Math.min(1, R[k])) * 0x7fff, true);
+      const right = R === null ? left : Math.max(-1, Math.min(1, R[k])) * 0x7fff;
+      // Each little-endian PCM frame is two signed 16-bit samples. Pack
+      // their truncated integer bits so one write emits the same four bytes.
+      data.setUint32(44 + k * 4, (left & 0xffff) | (right << 16), true);
     }
     const bytes = new Uint8Array(data.buffer);
     // Avoid a second, full-length binary string on browsers with direct encoding.
