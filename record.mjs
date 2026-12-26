@@ -207,6 +207,26 @@ if (outsideRoot(path.relative(canonicalRoot, canonicalPage))) {
 
 // GPU rendering makes WebGL pages much faster; Metal is the reliable ANGLE backend on macOS
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist'];
+// Runs in the page. Every browsing context has an independent FontFaceSet;
+// waiting only on the top document can capture fallback text in an iframe.
+async function prepareFrame(t) {
+  if (t !== undefined) await capture.renderAt(t);
+  const pending = [];
+  const windows = [window];
+  for (const view of windows) {
+    let doc;
+    try {
+      doc = view.document;
+    } catch (error) {
+      if (error.name === 'SecurityError') continue; // cross-origin frame
+      throw error;
+    }
+    pending.push(doc.fonts.ready);
+    for (let i = 0; i < view.length; i++) windows.push(view[i]);
+  }
+  await Promise.all(pending);
+}
+
 const { server, origin } = await startStaticServer(root);
 let browser, tmp, outputDir, abortEncoder;
 try {
@@ -225,7 +245,7 @@ try {
   // HTTP error statuses resolve normally in Puppeteer. An error document
   // cannot tell us whether the authored page installed the capture hook.
   if (response && !response.ok()) throw new Error(`Could not load recording page: HTTP ${response.status()}`);
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(prepareFrame);
   if (pageErrors.length) throw pageErrors[0];
   const hasCapture = await page.evaluate(() => typeof window.capture?.renderAt === 'function');
   if (pageErrors.length) throw pageErrors[0];
@@ -306,12 +326,7 @@ try {
   let previousProgressSecond = -1;
   for (let f = 0; f < frames; f++) {
     signal.throwIfAborted();
-    await page.evaluate(async (t) => {
-      await capture.renderAt(t);
-      // A frame can introduce text using a webfont that was not needed at load time.
-      // Wait for its font layout before taking the screenshot.
-      await document.fonts.ready;
-    }, (f * 1000) / fps);
+    await page.evaluate(prepareFrame, (f * 1000) / fps);
     if (pageErrors.length) throw pageErrors[0];
     signal.throwIfAborted();
     const png = await page.screenshot({ type: 'png' });
