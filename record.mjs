@@ -162,8 +162,22 @@ if (existingOutput && !existingOutput.isFile() && !existingOutput.isSymbolicLink
   console.error('stillmotion: --out cannot name a special filesystem entry');
   process.exit(1);
 }
+const extension = path.extname(out).toLowerCase();
+// FFmpeg's metadata muxer can succeed without video, and image2 can write a
+// single raw H.264 packet under an image filename. Both can pass the staging
+// check below, even though the file isn't a recording in the named format.
+const image2Extensions = [
+  '.bmp', '.dpx', '.exr', '.jls', '.jpeg', '.jpg', '.jxl', '.ljpg', '.pam', '.pbm', '.pcx',
+  '.pfm', '.pgm', '.pgmyuv', '.phm', '.png', '.ppm', '.sgi', '.tga', '.tif', '.tiff',
+  '.jp2', '.j2c', '.j2k', '.xwd', '.sun', '.ras', '.rs', '.im1', '.im8', '.im24', '.sunras',
+  '.vbn', '.xbm', '.xface', '.pix', '.y', '.avif', '.qoi', '.hdr', '.wbmp',
+];
+if (extension === '.ffmeta' || image2Extensions.includes(extension)) {
+  console.error('stillmotion: --out must name a video format such as MP4; still images and metadata-only exports are not supported');
+  process.exit(1);
+}
 // These muxers publish a manifest plus sibling media files, not one recording.
-if (['.m3u8', '.mpd'].includes(path.extname(out).toLowerCase())) {
+if (['.m3u8', '.mpd'].includes(extension)) {
   console.error('stillmotion: --out must use a single-file format such as MP4; segmented HLS/DASH exports are not supported');
   process.exit(1);
 }
