@@ -37,10 +37,17 @@ try {
   await copyFile(path.join(root, 'capture.js'), path.join(scratch, 'capture.js'));
   // A filename may contain a fragment marker, a percent sign and non-ASCII text.
   const silent = path.join(scratch, 'silent #100% 中文.html');
+  // A WebGL page may import a glTF model as JSON. Native module imports
+  // reject application/octet-stream even if the resource contains valid JSON.
+  await writeFile(path.join(scratch, 'scene.gltf'), JSON.stringify({
+    asset: { version: '2.0' }, scenes: [{ name: 'Silent scene' }], scene: 0,
+  }));
   await writeFile(silent, `<!doctype html>
-<html><body><output id="clock"></output><script src="capture.js"></script><script>
+<html><body><output id="clock"></output><script src="capture.js"></script><script type="module">
+import model from './scene.gltf' with { type: 'json' };
+const label = model.scenes[model.scene].name;
 Stillmotion.installCapture({ duration: 1000, update(t) {
-  document.getElementById('clock').textContent = String(t);
+  document.getElementById('clock').textContent = label + ': ' + t;
 } });
 </script></body></html>`);
   record(silent, scratch, path.join(scratch, 'silent.mp4'), false);
