@@ -68,6 +68,7 @@ test('static server recognizes uppercase module suffixes and common asset extens
   try {
     for (const [file, type] of [
       ['scene.MJS', 'text/javascript'],
+      ['scene.GLTF', 'model/gltf+json'],
       ['..draft.html', 'text/html'],
       ['photo.JPEG', 'image/jpeg'],
       ['graphic.webp', 'image/webp'],

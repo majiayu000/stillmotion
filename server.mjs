@@ -15,7 +15,7 @@ const MIME = {
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.flac': 'audio/flac',
 
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
-  '.wasm': 'application/wasm',
+  '.wasm': 'application/wasm', '.gltf': 'model/gltf+json',
 };
 
 function isInside(root, file) {
