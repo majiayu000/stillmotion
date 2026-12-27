@@ -185,6 +185,23 @@ if (outsideRoot(relPage)) {
   relPage = path.relative(canonicalRoot, pagePath);
 }
 if (outsideRoot(relPage)) {
+  // The page may use another name for the served root. Match a directory
+  // ancestor, not the final page target: in-root links are part of its URL
+  // and determine where the browser looks for relative assets.
+  let dir = path.parse(pagePath).root;
+  for (const part of path.relative(dir, path.dirname(pagePath)).split(path.sep)) {
+    dir = path.join(dir, part);
+    const physical = await realpath(dir).catch((error) => {
+      if (!['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES'].includes(error.code)) throw error;
+    });
+    if (!physical) break;
+    if (physical === canonicalRoot) {
+      relPage = path.relative(dir, pagePath);
+      break;
+    }
+  }
+}
+if (outsideRoot(relPage)) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
 }
