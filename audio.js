@@ -48,8 +48,12 @@
       throw new TypeError('Cues must be an iterable or an array-like list');
     }
     return Array.from(cues, (c, index) => {
-      if (!Number.isFinite(c.t)) throw new TypeError(`Cue ${index + 1}: t must be a finite number`);
-      if (c.dur != null && !Number.isFinite(c.dur)) throw new TypeError(`Cue ${index + 1}: dur must be a finite number`);
+      // Schedule with the values validated at this yield. Later iterator steps
+      // or voice callbacks can change the source cue before its turn.
+      const start = c.t;
+      if (!Number.isFinite(start)) throw new TypeError(`Cue ${index + 1}: t must be a finite number`);
+      const duration = c.dur;
+      if (duration != null && !Number.isFinite(duration)) throw new TypeError(`Cue ${index + 1}: dur must be a finite number`);
       const kind = c.kind;
       // Object methods aren't fallback voices. A table may explicitly register
       // one of those names; ordinary inherited voice names remain supported.
@@ -57,7 +61,7 @@
         ? undefined : voices[kind];
       if (!voice) throw new Error(`Unknown voice "${kind}"`);
       if (typeof voice !== 'function') throw new TypeError(`Voice "${kind}" must be a function`);
-      return [c, voice];
+      return { cue: c, voice, start, duration };
     });
   }
 
@@ -70,8 +74,8 @@
 
   function scheduleResolved(out, base, resolved, voices, from, renderWindow) {
     const ctx = out.context;
-    for (const [c, voice] of resolved) {
-      const delay = c.t - from;
+    for (const { cue: c, voice, start, duration } of resolved) {
+      const delay = start - from;
       const at = base + Math.max(0, delay);
       // An offline voice starting at the exclusive end cannot contribute a sample.
       // Keep an overlapping voice's envelope intact; the render clips its tail.
@@ -83,20 +87,20 @@
         // Use the track times' precision only after the last output sample: at
         // large offsets a genuine final sample can be within that tolerance.
         if (from > 0 && at > lastSample &&
-            end - at <= Number.EPSILON * Math.max(from, c.t)) continue;
+            end - at <= Number.EPSILON * Math.max(from, start)) continue;
       }
-      if (c.dur != null) {
+      if (duration != null) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
         // must not fire the voice again with a fresh release tail.
         const elapsed = Math.max(0, -delay);
-        const dur = c.dur - elapsed;
-        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(c.t), c.dur);
+        const dur = duration - elapsed;
+        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(start), duration);
         if (dur <= 0 || (elapsed > 0 && dur <= roundoff)) continue;
-        Reflect.apply(voice, voices, [ctx, out, at, { ...c, dur }]);
+        Reflect.apply(voice, voices, [ctx, out, at, { ...c, t: start, dur }]);
       } else {
         // A computed seek time and a decimal cue start may differ by a
         // rounding residue. Treat the onset as current, but skip real past cues.
-        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(c.t));
+        const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(start));
         if (delay >= -roundoff) {
           Reflect.apply(voice, voices, [ctx, out, at, c]);
         }
