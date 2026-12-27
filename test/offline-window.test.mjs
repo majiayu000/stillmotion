@@ -49,3 +49,32 @@ test('decimal track offsets keep the last sample but exclude the equivalent endp
   await audio.renderWavBase64(0.8, [{ base: 0.7, cues }], voices, 8000);
   assert.deepEqual(ids, ['last sample']);
 });
+
+for (const [duration, end] of [[0.1, 5.5], [0.2, 5.6]]) {
+  test(`an excerpt starting at 5.4 s excludes its ${end} s end cue`, async () => {
+    const ids = [];
+    const voices = {
+      marker(_ctx, _out, _at, c) {
+        ids.push(c.id);
+        if (c.id === 'end') throw new Error('end cue must not run');
+      },
+    };
+    const cues = [cue(end - 1 / 8000, 'last sample'), cue(end - 0.1 / 8000, 'inside'), cue(end, 'end')];
+    // Subtraction can lose several ULPs of the short duration. Adding back
+    // the duration need not give the exact authored end either (5.4 + 0.2).
+    await audio.renderWavBase64(duration, [{ base: -5.4, cues }], voices, 8000);
+    assert.deepEqual(ids, ['last sample', 'inside']);
+  });
+}
+
+test('rounding a track endpoint onto the last sample does not discard that sample', async () => {
+  const start = 2 ** 40;
+  const last = 8 / 32768;
+  const calls = [];
+  // In track coordinates the last sample and the end round to the same time.
+  assert.equal(start + last, start + 0.00026);
+  await audio.renderWavBase64(0.00026, [{ base: -start, cues: [cue(start + last, 'last')] }], {
+    marker(_ctx, _out, at) { calls.push(at); },
+  }, 32768);
+  assert.deepEqual(calls, [last]);
+});
