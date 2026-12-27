@@ -42,12 +42,19 @@ try {
   await writeFile(path.join(scratch, 'scene.gltf'), JSON.stringify({
     asset: { version: '2.0' }, scenes: [{ name: 'Silent scene' }], scene: 0,
   }));
+  await writeFile(path.join(scratch, 'palette.bin'), Buffer.from([0, 0, 0, 32, 192, 80, 255, 255, 255]));
   await writeFile(silent, `<!doctype html>
 <html><body><output id="clock"></output><script src="capture.js"></script>
 <script>const capture = false;</script><script type="module">
 import model from './scene.gltf' with { type: 'json' };
 const label = model.scenes[model.scene].name;
-Stillmotion.installCapture({ duration: 1000, update(t) {
+Stillmotion.installCapture({ duration: 1000, async update(t) {
+  if (t === 0) {
+    const response = await fetch('./palette.bin', {headers: {Range: 'bytes=3-5'}});
+    const color = new Uint8Array(await response.arrayBuffer());
+    if (response.status !== 206 || color.join() !== '32,192,80') throw Error('Incorrect palette byte range');
+    document.body.style.backgroundColor = 'rgb(' + color.join() + ')';
+  }
   document.getElementById('clock').textContent = label + ': ' + t;
 } });
 </script></body></html>`);

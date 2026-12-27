@@ -29,6 +29,24 @@ function resolveDecodedInside(root, urlPath) {
   return isInside(root, file) ? file : null;
 }
 
+// undefined: serve the whole file; null: a valid range selects no bytes.
+function singleByteRange(value, size) {
+  if (!value || !size) return;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
+  if (!match || (!match[1] && !match[2])) return;
+  // Only convert offsets to Number after bounding them by the file size.
+  if (!match[1]) {
+    const count = BigInt(match[2]);
+    if (count === 0n) return null;
+    return { start: count >= size ? 0 : size - Number(count), end: size - 1 };
+  }
+  const start = BigInt(match[1]);
+  const end = match[2] ? BigInt(match[2]) : undefined;
+  if (end !== undefined && end < start) return;
+  if (start >= size) return null;
+  return { start: Number(start), end: end === undefined || end >= size ? size - 1 : Number(end) };
+}
+
 export function resolveInside(root, urlPath) {
   return resolveDecodedInside(root, decodeURIComponent(urlPath));
 }
@@ -90,7 +108,7 @@ export async function startStaticServer(root) {
           return;
         }
         await access(target, constants.R_OK);
-        res.writeHead(200, { 'Content-Type': type, 'Content-Length': info.size }).end();
+        res.writeHead(200, { 'Accept-Ranges': 'bytes', 'Content-Type': type, 'Content-Length': info.size }).end();
         return;
       }
       // Stream large assets with backpressure instead of allocating their full
@@ -105,13 +123,24 @@ export async function startStaticServer(root) {
         // Describe the same bytes that loaders receive, even if the file grows
         // while being served. A short read must not complete a truncated body.
         const { size } = await handle.stat();
-        res.writeHead(200, { 'Content-Type': type, 'Content-Length': size });
-        if (size === 0) {
+        // No validators are emitted, so an If-Range condition cannot match.
+        const range = req.headers['if-range'] === undefined ? singleByteRange(req.headers.range, size) : undefined;
+        if (range === null) {
+          res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+          return;
+        }
+        const { start, end } = range ?? { start: 0, end: size - 1 };
+        const length = end - start + 1;
+        res.writeHead(range ? 206 : 200, {
+          'Accept-Ranges': 'bytes', 'Content-Type': type, 'Content-Length': length,
+          ...(range && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
+        });
+        if (length === 0) {
           res.end();
         } else {
-          const stream = handle.createReadStream({ end: size - 1 });
+          const stream = handle.createReadStream({ start, end });
           stream.once('end', () => {
-            if (stream.bytesRead !== size) res.destroy();
+            if (stream.bytesRead !== length) res.destroy();
           });
           await pipeline(stream, res);
         }

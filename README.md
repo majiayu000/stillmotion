@@ -146,7 +146,7 @@ stillmotion --page <file.html> [options]
 
 The recorder publishes one file atomically. Use a single-file format such as MP4; segmented HLS (`.m3u8`) and DASH (`.mpd`) exports are not supported.
 
-Pages are served from a throwaway local HTTP server on a random port (ES modules cannot load from `file://`). Make sure `--root` contains every file the page references.
+Pages are served from a throwaway local HTTP server on a random port (ES modules cannot load from `file://`). Make sure `--root` contains every file the page references. The server supports single byte-range GET requests, so media and binary asset loaders can seek without downloading the entire file. Multipart ranges are served as full files.
 
 ## How it works
 
