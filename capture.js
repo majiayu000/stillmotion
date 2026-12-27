@@ -73,8 +73,16 @@
           clocks.set(a, clock);
         } else if (!clock) {
           // A finite animation playing backwards starts at its effect end.
-          clock = { frame: t, position: rate < 0 && Number.isFinite(end) ? end : 0, rate };
+          // A zero-rate animation can still be running with an authored hold time.
+          // Only restart at zero if an earlier capture paused it.
+          const position = rate === 0 && !recorderPaused.has(a) ? (a.currentTime ?? 0)
+            : rate < 0 && Number.isFinite(end) ? end : 0;
+          clock = { frame: t, position, rate };
           clocks.set(a, clock);
+        } else if (clock.rate === 0) {
+          // The virtual clock didn't advance, but the page may have scrubbed it.
+          // Use that pose as the anchor if playback resumes on this frame.
+          clock.position = a.currentTime ?? clock.position;
         }
         const elapsedPosition = clock.position + (t - clock.frame) * clock.rate;
         // A finished timeline holds at its playback boundary. Reversing later
