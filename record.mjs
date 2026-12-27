@@ -339,8 +339,13 @@ try {
   outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   cancellation.signal.throwIfAborted();
   const pending = path.join(outputDir, path.basename(out));
-  // FFmpeg parses timestamps to microseconds and rejects scientific notation.
-  const encoderDuration = durationSec < 1e-6 ? '1us' : String(durationSec);
+  // FFmpeg truncates -t to microseconds before quantizing it to frames. A
+  // cutoff just above a half-frame can otherwise discard the final screenshot.
+  // Round up at that precision; only the planned screenshots enter the pipe.
+  const us = Math.round(durationSec * 1e6);
+  const encoderSec = Number.isSafeInteger(us)
+    ? (us / 1e6 < durationSec ? us + 1 : us) / 1e6 : durationSec;
+  const encoderDuration = durationSec < 1e-6 ? '1us' : String(encoderSec);
 
   const ff = spawn('ffmpeg', [
     // A recoverable decode error can otherwise exit zero and publish a partial soundtrack.
