@@ -44,6 +44,20 @@ test('CLI accepts pages under a root alias and rejects symlinks leading outside 
       assert.equal(result.status, 1);
       assert.match(result.stderr, /Browser was not found|executablePath/);
     }
+    // The inverse spelling is equally valid, including two separate root aliases.
+    symlinkSync('site', path.join(dir, 'second-alias'), 'dir');
+    for (const root of ['site', 'second-alias']) {
+      for (const page of ['inside.html', 'internal.html']) {
+        const result = run(root, `alias/${page}`);
+        assert.equal(result.error, undefined);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Browser was not found|executablePath/);
+      }
+      const missing = run(root, 'alias/missing/scene.html');
+      assert.equal(missing.stderr.trim(), 'stillmotion: --page must name an existing file');
+      const escaping = run(root, 'alias/external-dir/outside.html');
+      assert.equal(escaping.stderr.trim(), `stillmotion: --page must be inside --root (${path.join(dir, root)})`);
+    }
     const outside = run('alias', 'site/external.html');
     assert.equal(outside.error, undefined);
     assert.equal(outside.status, 1);

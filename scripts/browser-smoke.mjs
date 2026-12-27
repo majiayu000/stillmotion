@@ -2,7 +2,7 @@
 // Kept outside test/ so the ordinary unit suite needs no browser or encoder.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,16 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
 } });
 </script></body></html>`);
   record(silent, scratch, path.join(scratch, 'silent.mp4'), false);
+  // The page argument can use another alias for the served root. Inside that
+  // root the browser needs the authored URL, even if the HTML is itself a link.
+  const site = path.join(scratch, 'site');
+  await mkdir(path.join(site, 'slides'), { recursive: true });
+  await symlink('site', path.join(scratch, 'site-alias'), 'dir');
+  await symlink('../page.html', path.join(site, 'slides', 'entry.html'));
+  await writeFile(path.join(site, 'page.html'), '<!doctype html><script src="./capture.js"></script><script>Stillmotion.installCapture({duration:100, update() {}})</script>');
+  await copyFile(path.join(root, 'capture.js'), path.join(site, 'slides', 'capture.js'));
+  record(path.join(scratch, 'site-alias', 'slides', 'entry.html'), site, path.join(scratch, 'aliased.mp4'), false,
+    { seconds: 0.1, fps: 10, frames: 1 });
   // CSS animation rates can change during a capture without jumping back to frame zero.
   const ratePage = path.join(scratch, 'playback-rate.html');
   await writeFile(ratePage, `<!doctype html>
