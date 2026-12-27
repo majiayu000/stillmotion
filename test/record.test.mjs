@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -85,7 +85,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
       ff.kill = () => { ff.exitCode = 1; ff.emit('close', 1); };
       ff.stdin = Object.assign(new EventEmitter(), {
         write: () => writeFrame ? writeFrame(ff) : true,
-        end: () => ff.emit('close', encoderSignal ? null : 0, encoderSignal),
+        end: () => endInput ? endInput(ff) : ff.emit('close', encoderSignal ? null : 0, encoderSignal),
         destroy() {},
       });
       return ff;
@@ -515,5 +515,47 @@ for (const stagedFileType of ['directory', 'symlink', 'fifo']) {
     await assert.rejects(finished, /Encoder did not produce a single output file/);
     assert.deepEqual(state.published, []);
     assert.equal(state.stagingRemoved, true);
+  });
+}
+
+for (const phase of ['soundtrack', 'frame preparation', 'screenshot', 'encoder drain', 'encoder exit']) {
+  test(`a page error interrupts pending ${phase} without publishing`, async () => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const block = () => {
+      entered.resolve();
+      return release.promise;
+    };
+    const failure = new Error('synthetic uncaught page exception');
+    const { state, finished } = record(phase === 'soundtrack' ? block : undefined, {
+      updatePage(win) {
+        if (phase === 'frame preparation') win.document.fonts.ready = block();
+      },
+      screenshotPage: phase === 'screenshot' ? block : undefined,
+      endInput: phase === 'encoder exit' ? ff => {
+        entered.resolve();
+        release.promise.then(() => ff.emit('close', 0));
+      } : undefined,
+      writeFrame(ff) {
+        if (phase !== 'encoder drain') return true;
+        entered.resolve();
+        release.promise.then(() => ff.stdin.emit('drain'));
+        return false;
+      },
+    });
+    await entered.promise;
+    state.onPageError(failure);
+    try {
+      const deadline = new Promise((_, reject) =>
+        setImmediate(() => reject(new Error('still waiting for ' + phase))));
+      await assert.rejects(Promise.race([finished, deadline]), error => error === failure);
+      assert.deepEqual(state.published, []);
+      assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+      if (phase === 'soundtrack') assert.deepEqual(state.encoders, []);
+      else assert.equal(state.stagingRemoved, true);
+    } finally {
+      release.resolve(phase === 'soundtrack' ? '' : Buffer.from('synthetic PNG'));
+      await finished.catch(() => {});
+    }
   });
 }

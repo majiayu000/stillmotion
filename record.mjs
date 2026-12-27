@@ -238,22 +238,31 @@ try {
   tmp = await mkdtemp(path.join(tmpdir(), 'stillmotion-'));
   const page = await browser.newPage();
   const pageErrors = [];
-  page.on('pageerror', (e) => pageErrors.push(e));
-  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  // A failed page can leave its update, fonts or soundtrack promise pending.
+  // Watch whole phases, not individual frames: a race per frame would retain
+  // one more reaction on this promise until the recording ends.
+  const pageFailed = new Promise((_, reject) => {
+    page.on('pageerror', error => {
+      if (!pageErrors.length) pageErrors.push(error);
+      reject(error);
+    });
+  });
+  const watchPage = operation => Promise.race([operation, pageFailed]);
+  await watchPage(page.setViewport({ width, height, deviceScaleFactor: 1 }));
   const pageUrl = relPage.split(path.sep).map(encodeURIComponent).join('/');
-  const response = await page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' });
+  const response = await watchPage(page.goto(`${origin}/${pageUrl}?capture=1`, { waitUntil: 'load' }));
   // HTTP error statuses resolve normally in Puppeteer. An error document
   // cannot tell us whether the authored page installed the capture hook.
   if (response && !response.ok()) throw new Error(`Could not load recording page: HTTP ${response.status()}`);
-  await page.evaluate(prepareFrame);
+  await watchPage(page.evaluate(prepareFrame));
   if (pageErrors.length) throw pageErrors[0];
-  const hasCapture = await page.evaluate(() => typeof window.capture?.renderAt === 'function');
+  const hasCapture = await watchPage(page.evaluate(() => typeof window.capture?.renderAt === 'function'));
   if (pageErrors.length) throw pageErrors[0];
   if (!hasCapture) {
     throw new Error('Page did not call Stillmotion.installCapture() — see README "Page contract"');
   }
 
-  const totalMs = await page.evaluate(() => capture.duration);
+  const totalMs = await watchPage(page.evaluate(() => capture.duration));
   if (pageErrors.length) throw pageErrors[0];
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
     throw new Error('capture.duration must be a positive finite number of milliseconds');
@@ -269,10 +278,10 @@ try {
     throw new Error('Recording frame count exceeds the safe integer range; reduce --fps or --seconds');
   }
   const wav = path.join(tmp, 'audio.wav');
-  const hasAudio = await page.evaluate(() => capture.audioWav !== undefined);
+  const hasAudio = await watchPage(page.evaluate(() => capture.audioWav !== undefined));
   if (pageErrors.length) throw pageErrors[0];
   if (hasAudio) {
-    const audioBase64 = await page.evaluate(() => capture.audioWav());
+    const audioBase64 = await watchPage(page.evaluate(() => capture.audioWav()));
     if (pageErrors.length) throw pageErrors[0];
     await writeFile(wav, Buffer.from(audioBase64, 'base64'));
   }
@@ -355,9 +364,9 @@ try {
       }
     }
   }
-  await Promise.race([sendFrames(), stopped]);
+  await Promise.race([sendFrames(), stopped, pageFailed]);
   ff.stdin.end();
-  const result = await finished;
+  const result = await watchPage(finished);
   abortEncoder = undefined;
   if (result.code !== 0) throw new Error(exitMessage(result));
   if (pipeError) throw pipeError;
@@ -367,6 +376,7 @@ try {
   if (entries.length !== 1 || entries[0] !== path.basename(pending) || !(await lstat(pending)).isFile()) {
     throw new Error('Encoder did not produce a single output file; use a single-file format such as MP4');
   }
+  if (pageErrors.length) throw pageErrors[0];
   await rename(pending, out);
   console.log(`\nWrote ${out}`);
 } finally {
