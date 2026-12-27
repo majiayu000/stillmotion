@@ -63,3 +63,29 @@ test('an infinite effect discovered in reverse counts down from its existing pla
   for (const t of [0, 125, 500]) render(t);
   assert.deepEqual(sampled, [750, 500, 0]);
 });
+
+test('extending a held effect resumes at its old end without spending the time it was held', () => {
+  for (const newEnd of [1000, Infinity]) {
+    const { animation, render } = scene(1, (a, t) => {
+      if (t === 500) a.effect.getComputedTiming = () => ({ endTime: newEnd });
+    }, 100);
+    for (const [t, pose] of [[0, 0], [200, 100], [500, 100], [600, 200]]) {
+      render(t);
+      assert.equal(animation.currentTime, pose, 'frame ' + t + ', end ' + newEnd);
+    }
+  }
+});
+
+test('a seek in the same update as an effect extension keeps its authored position', () => {
+  const { animation, render } = scene(1, (a, t) => {
+    if (t === 500) {
+      a.effect.getComputedTiming = () => ({ endTime: 1000 });
+      a.currentTime = 350;
+    }
+  }, 100);
+  render(200);
+  render(500);
+  assert.equal(animation.currentTime, 350);
+  render(600);
+  assert.equal(animation.currentTime, 450);
+});

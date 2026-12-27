@@ -70,11 +70,15 @@ const box = document.getElementById("box"), animation = box.getAnimations()[0];
 animation.playbackRate = 2;
 const marker = document.body.appendChild(document.createElement('i'));
 const jump = marker.animate([{opacity:0}, {opacity:1}], {duration:1000, fill:'both'});
+const stretch = marker.animate([{transform:'scale(1)'}, {transform:'scale(2)'}], {duration:250, fill:'both'});
 Stillmotion.installCapture({ duration:2000, update(t) {
   const expected = {0:0, 250:0.5, 500:0.5, 750:0.25, 1000:0, 1250:1, 1500:1, 1750:0.5}[t];
   const seen = Number(getComputedStyle(box).opacity);
   if (Math.abs(seen - expected) > 0.001)
     throw Error("At " + t + "ms: expected opacity " + expected + ", got " + seen);
+  if (t === 750) stretch.effect.updateTiming({duration:1500});
+  if (t === 1000 && stretch.currentTime !== 500)
+    throw Error("Extending the held effect jumped its playhead to " + stretch.currentTime);
   if (t === 250) jump.finish();
   if (t === 500 && Number(getComputedStyle(marker).opacity) !== 1)
     throw Error("The page's finished animation did not retain its endpoint");

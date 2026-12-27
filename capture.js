@@ -92,6 +92,11 @@
           // Keep the page's scrub, finish(), or play() rewind as the new origin.
           clock.frame = t;
           clock.position = a.currentTime;
+        } else if (clock.heldEnd !== undefined && end > clock.heldEnd) {
+          // Extending a finished effect cannot spend virtual time that passed
+          // while it was held at its old end. An authored seek above wins.
+          clock.position = clock.heldEnd;
+          clock.frame = t;
         } else if (clock.rate === 0) {
           // The virtual clock didn't advance, but the page may have scrubbed it.
           // Use that pose as the anchor if playback resumes on this frame.
@@ -113,6 +118,7 @@
         }
         a.currentTime = position;
         clock.written = a.currentTime; // Compare browser readback, not an unrounded double.
+        clock.heldEnd = clock.rate > 0 && Number.isFinite(end) && position === end ? end : undefined;
         if (!existingOnly) lastSeek.add(a);
         hasPausedAnimations = true;
       }
