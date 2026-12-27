@@ -91,7 +91,10 @@ Stillmotion.installCapture({ duration:2000, update(t) {
   record(ratePage, scratch, path.join(scratch, 'playback-rate.mp4'), false, { seconds: 2, fps: 4, frames: 8 });
   // A same-origin iframe has a separate animation list and timeline constructors.
   const framed = path.join(scratch, 'framed.html');
-  await writeFile(framed, `<!doctype html><iframe></iframe><script src="capture.js"></script><script>
+  // A framed XHTML document must navigate as markup, not as a binary download.
+  await writeFile(path.join(scratch, 'panel.xhtml'),
+    '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="label">Scene</p></body></html>');
+  await writeFile(framed, `<!doctype html><iframe></iframe><iframe id="panel" src="panel.xhtml"></iframe><script src="capture.js"></script><script>
 const frame = document.querySelector('iframe'), doc = frame.contentDocument;
 doc.body.innerHTML = '<div id="box"></div><div id="scroller" style="height:20px;overflow:auto"><div style="height:200px"></div></div>';
 const box = doc.getElementById('box'), scroller = doc.getElementById('scroller');
@@ -100,6 +103,11 @@ const scroll = box.animate([{color:'red'}, {color:'blue'}], {
   timeline:new frame.contentWindow.ScrollTimeline({source:scroller}), duration:'auto'
 });
 Stillmotion.installCapture({duration:750, update(t) {
+  if (t === 0) {
+    const panel = document.getElementById('panel').contentDocument;
+    if (panel?.contentType !== 'application/xhtml+xml' || panel.getElementById('label')?.textContent !== 'Scene')
+      throw Error('The XHTML iframe did not load as its authored document');
+  }
   if (t === 500) {
     const opacity = Number(frame.contentWindow.getComputedStyle(box).opacity);
     if (timed.playState !== 'paused' || Math.abs(opacity - 0.5) > 0.001 || scroll.playState === 'paused')

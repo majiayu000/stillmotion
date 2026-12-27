@@ -144,6 +144,25 @@ test('static server treats .htm recording pages as HTML documents', async () => 
   }
 });
 
+test('static server sends XHTML pages as XML documents, including for HEAD', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-xhtml-'));
+  const { server, origin } = await startStaticServer(dir);
+  try {
+    const body = '<html xmlns="http://www.w3.org/1999/xhtml"><body>Scene</body></html>';
+    for (const file of ['panel.xhtml', 'PANEL.XHT']) {
+      await writeFile(path.join(dir, file), body);
+      const url = '/' + file + '?capture=1';
+      assert.deepEqual(await get(origin, url), { status: 200, type: 'application/xhtml+xml', body });
+      assert.deepEqual(await get(origin, url, 'HEAD'), {
+        status: 200, type: 'application/xhtml+xml', body: '', length: String(Buffer.byteLength(body)),
+      });
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('malformed asset URLs return 400 without stopping the server', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-url-'));
   const { server, origin } = await startStaticServer(dir);
