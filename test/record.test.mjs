@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -44,7 +44,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
     async screenshot() {
       state.screenshots++;
       if (pageError) state.onPageError(pageError);
-      return Buffer.from('synthetic PNG');
+      return screenshotPage ? screenshotPage(state.screenshots) : Buffer.from('synthetic PNG');
     },
   };
   Object.assign(sandbox, {
@@ -244,6 +244,54 @@ for (const mode of ['exit', 'pipe error']) {
     assert.deepEqual(state.published, []);
     assert.equal(state.stagingRemoved, true);
     assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  });
+}
+
+
+for (const phase of ['frame preparation', 'screenshot']) {
+  test(`recorder interrupts pending ${phase} when the encoder fails`, async () => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const pipeError = new Error('synthetic closed input');
+    let encoder;
+    // Complete one frame, then hold exactly the next browser operation open.
+    const { state, finished } = record(undefined, {
+      writeFrame(ff) { encoder = ff; return true; },
+      updatePage(win, t) {
+        if (phase === 'frame preparation' && t > 0) {
+          win.document.fonts.ready = release.promise;
+          entered.resolve();
+        }
+      },
+      screenshotPage(count) {
+        if (phase === 'screenshot' && count === 2) {
+          entered.resolve();
+          return release.promise;
+        }
+        return Buffer.from('synthetic PNG');
+      },
+    });
+    await entered.promise;
+    if (phase === 'frame preparation') {
+      encoder.exitCode = 17;
+      encoder.emit('close', 17);
+    } else {
+      encoder.stdin.emit('error', pipeError);
+    }
+    try {
+      // No timeout tuning: a failed encoder must be observed in this turn,
+      // without settling the font or screenshot promise first.
+      const nextTurn = new Promise((_, reject) =>
+        setImmediate(() => reject(new Error('still waiting for the browser'))));
+      await assert.rejects(Promise.race([finished, nextTurn]),
+        phase === 'frame preparation' ? /ffmpeg exited with code 17/ : error => error === pipeError);
+      assert.deepEqual(state.published, []);
+      assert.equal(state.stagingRemoved, true);
+      assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+    } finally {
+      release.resolve(Buffer.from('synthetic PNG'));
+      await finished.catch(() => {});
+    }
   });
 }
 

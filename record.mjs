@@ -325,30 +325,37 @@ try {
     await finished.catch(() => {});
   };
 
-  const t0 = Date.now();
-  let previousProgressSecond = -1;
-  for (let f = 0; f < frames; f++) {
-    signal.throwIfAborted();
-    await page.evaluate(prepareFrame, (f * 1000) / fps);
-    if (pageErrors.length) throw pageErrors[0];
-    signal.throwIfAborted();
-    const png = await page.screenshot({ type: 'png' });
-    if (pageErrors.length) throw pageErrors[0];
-    signal.throwIfAborted();
-    if (!ff.stdin.write(png)) {
-      try {
-        await once(ff.stdin, 'drain', { signal });
-      } catch (error) {
-        throw signal.reason ?? error;
+  // An encoder failure can arrive while Chrome is still evaluating a frame or
+  // taking a screenshot. Race the whole pump once (not once per frame), so
+  // cleanup can close the browser without waiting on the pending operation.
+  const stopped = once(signal, 'abort').then(() => { throw signal.reason; });
+  async function sendFrames() {
+    const t0 = Date.now();
+    let previousProgressSecond = -1;
+    for (let f = 0; f < frames; f++) {
+      signal.throwIfAborted();
+      await page.evaluate(prepareFrame, (f * 1000) / fps);
+      if (pageErrors.length) throw pageErrors[0];
+      signal.throwIfAborted();
+      const png = await page.screenshot({ type: 'png' });
+      if (pageErrors.length) throw pageErrors[0];
+      signal.throwIfAborted();
+      if (!ff.stdin.write(png)) {
+        try {
+          await once(ff.stdin, 'drain', { signal });
+        } catch (error) {
+          throw signal.reason ?? error;
+        }
+      }
+      // Report the first frame at or after each timeline second, also at fractional rates.
+      const progressSecond = Math.floor(f / fps);
+      if (progressSecond > previousProgressSecond) {
+        previousProgressSecond = progressSecond;
+        process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
       }
     }
-    // Report the first frame at or after each timeline second, also at fractional rates.
-    const progressSecond = Math.floor(f / fps);
-    if (progressSecond > previousProgressSecond) {
-      previousProgressSecond = progressSecond;
-      process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
-    }
   }
+  await Promise.race([sendFrames(), stopped]);
   ff.stdin.end();
   const result = await finished;
   abortEncoder = undefined;
