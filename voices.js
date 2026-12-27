@@ -32,12 +32,15 @@
     return g;
   }
 
+  // A zero gain must silence the entire cue, including the nonzero envelope floor.
   const VOICES = {
     pad(ctx, out, at, c) {
+      if (c.g === 0) return;
       const g = hold(ctx, out, at, c.dur, c.g, 1.2, 0.8);
       c.f.forEach((f, k) => osc(ctx, g, 'sine', f * (1 + (k % 2 ? 0.002 : -0.002)), at, at + c.dur));
     },
     whoosh(ctx, out, at, c) {
+      if (c.g === 0) return;
       const g = ctx.createGain();
       g.connect(out);
       g.gain.setValueAtTime(0.0001, at);
@@ -47,10 +50,12 @@
       sweep(bp, at).exponentialRampToValueAtTime(3200, at + c.dur);
     },
     chime(ctx, out, at, c) {
+      if (c.g === 0) return;
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, c.g, 1.6);
       osc(ctx, g, 'sine', c.f, at, at + 1.7); osc(ctx, g, 'sine', c.f * 2.01, at, at + 1.7);
     },
     pluck(ctx, out, at, c) {
+      if (c.g === 0) return;
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.003, c.g, 0.6);
       osc(ctx, g, 'sine', c.f, at, at + 0.7); osc(ctx, g, 'triangle', c.f * 1.003, at, at + 0.7);
     },
