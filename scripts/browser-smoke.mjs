@@ -61,11 +61,16 @@ Stillmotion.installCapture({ duration: 1000, update(t) {
 <div id="box"></div><script src="capture.js"></script><script>
 const box = document.getElementById("box"), animation = box.getAnimations()[0];
 animation.playbackRate = 2;
+const marker = document.body.appendChild(document.createElement('i'));
+const jump = marker.animate([{opacity:0}, {opacity:1}], {duration:1000, fill:'both'});
 Stillmotion.installCapture({ duration:2000, update(t) {
   const expected = {0:0, 250:0.5, 500:0.5, 750:0.25, 1000:0, 1250:1, 1500:1, 1750:0.5}[t];
   const seen = Number(getComputedStyle(box).opacity);
   if (Math.abs(seen - expected) > 0.001)
     throw Error("At " + t + "ms: expected opacity " + expected + ", got " + seen);
+  if (t === 250) jump.finish();
+  if (t === 500 && Number(getComputedStyle(marker).opacity) !== 1)
+    throw Error("The page's finished animation did not retain its endpoint");
   if (t === 250) animation.playbackRate = 0;
   if (t === 500) animation.playbackRate = -1;
   if (t === 750) animation.playbackRate = -4;

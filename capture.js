@@ -80,10 +80,10 @@
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
-        } else if (!existingOnly && a.playState === 'paused' &&
+        } else if (!existingOnly && (a.playState === 'paused' || a.playState === 'finished') &&
                    Number.isFinite(a.currentTime) && a.currentTime !== clock.written) {
-          // The page scrubbed this recorder-paused animation during update().
-          // Keep its requested pose for the screenshot and advance from here.
+          // A scrub leaves the animation paused, but finish() moves it to the
+          // finished state. Keep the page's requested pose in either case.
           clock.frame = t;
           clock.position = a.currentTime;
         } else if (clock.rate === 0) {
