@@ -1,6 +1,7 @@
 // Opt-in integration check: real Chrome frames, ffmpeg encoding and ffprobe streams.
 // Kept outside test/ so the ordinary unit suite needs no browser or encoder.
 import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,7 +34,45 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
   if (audioExpected) assert.equal(audio[0].codec_name, 'aac');
 }
 
+// Exercise motion preferences without starting audio or encoding a video.
+async function checkBasicPreview() {
+  const demo = new URL('../examples/basic/index.html', import.meta.url);
+  const browser = await puppeteer.launch(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+  try {
+    const page = await browser.newPage();
+    const preference = value => page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value }]);
+    const transform = () => page.$eval('.dot', dot => getComputedStyle(dot).transform);
+    await preference('no-preference');
+    await page.goto(demo.href);
+    assert.notEqual(await transform(), 'none', 'ordinary preview should animate');
+
+    await preference('reduce');
+    assert.equal(await transform(), 'none', 'the live preference change should stop visible motion');
+    await page.reload();
+    assert.equal(await transform(), 'none', 'a viewer who already prefers reduced motion starts still');
+    // Re-enabling motion must not start a new off-beat bounce animation.
+    const reducedAnimation = await page.evaluateHandle(() => document.querySelector('.dot').getAnimations()[0]);
+    await preference('no-preference');
+    assert.notEqual(await transform(), 'none');
+    assert.ok(await page.evaluate(previous => Boolean(previous) &&
+      document.querySelector('.dot').getAnimations()[0] === previous, reducedAnimation));
+
+    await preference('reduce');
+    demo.search = 'capture=1';
+    await page.goto(demo.href);
+    const poses = await page.evaluate(() => [0, 500].map(t => {
+      window.capture.renderAt(t);
+      return getComputedStyle(document.querySelector('.dot')).transform;
+    }));
+    assert.notEqual(poses[0], poses[1], 'the recorder must still capture the authored bounce');
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
+  await checkBasicPreview();
   record(path.join(root, 'examples/basic/index.html'), root, path.join(scratch, 'basic.mp4'), true);
   await copyFile(path.join(root, 'capture.js'), path.join(scratch, 'capture.js'));
   // A filename may contain a fragment marker, a percent sign and non-ASCII text.

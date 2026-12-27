@@ -9,6 +9,10 @@
   body { background: #0b0c10; color: #f2f2f2; display: grid; place-items: center; overflow: hidden; font: 600 3vw system-ui, sans-serif; }
   .dot { width: 12vw; height: 12vw; border-radius: 50%; background: #ff7a59; animation: bounce 0.5s ease-in-out infinite alternate; }
   @keyframes bounce { from { transform: translateY(-18vh); } to { transform: translateY(18vh) scale(1.1, 0.9); } }
+  @media (prefers-reduced-motion: reduce) {
+    /* Keep the bounce clock in sync with sound when live motion is re-enabled. */
+    html:not(.capture) .dot { transform: none !important; }
+  }
   #clock { position: fixed; bottom: 6vh; opacity: 0.7; font-variant-numeric: tabular-nums; }
   #hint { position: fixed; top: 6vh; padding: 0.4em 0.8em; font: inherit; font-size: clamp(1rem, 1.6vw, 1.5rem); color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 0.4em; cursor: pointer; }
   #hint[aria-pressed="true"] { background: #f2f2f2; color: #0b0c10; }
