@@ -215,6 +215,8 @@ Stillmotion.installCapture({duration:750, update(t) {
   // An exact half frame rounds up, unlike a clip just below that boundary.
   record(silent, scratch, path.join(scratch, 'tie.mp4'), false, { seconds: 0.58, fps: 25, frames: 15 });
   record(silent, scratch, path.join(scratch, 'below.mp4'), false, { seconds: 0.579, fps: 25, frames: 14 });
+  // FFmpeg truncates fractional microseconds in -t before picking the last video frame.
+  record(silent, scratch, path.join(scratch, 'micros.mp4'), false, { seconds: 0.0833334, fps: 30, frames: 3 });
   // Animations in nested open shadow trees are absent from document.getAnimations().
   const shadow = path.join(scratch, 'shadow.html');
   await writeFile(shadow, `<!doctype html>

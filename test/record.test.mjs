@@ -398,6 +398,21 @@ test('recorder derives an even height compatible with the MP4 encoder', async ()
   }
 });
 
+test('encoder cutoff does not round a selected final frame out of the movie', async () => {
+  for (const [seconds, fps, count, expected] of [
+    [0.0833334, 30, 3, '0.083334'],
+    [0.0833332, 30, 2, '0.083334'], // A longer encoder cutoff cannot add a screenshot.
+    [1 / 60, 90, 2, '0.016667'],
+    [0.000123, 30, 1, '0.000123'], // Do not extend a boundary already on a microsecond.
+  ]) {
+    const { state, finished } = record(undefined, { seconds, duration: 1000, fps });
+    await finished;
+    assert.equal(state.screenshots, count);
+    const { args } = state.encoders[0];
+    assert.equal(args[args.indexOf('-t') + 1], expected);
+  }
+});
+
 test('recorder keeps the first frame for durations below ffmpeg time resolution', async () => {
   for (const [options, expected] of [
     [{ duration: 0.0001 }, '1us'],
