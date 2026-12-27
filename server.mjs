@@ -11,7 +11,7 @@ const MIME = {
   '.html': 'text/html', '.htm': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.xhtml': 'application/xhtml+xml', '.xht': 'application/xhtml+xml',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
-  '.avif': 'image/avif', '.gif': 'image/gif',
+  '.avif': 'image/avif', '.gif': 'image/gif', '.svgz': 'image/svg+xml',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.flac': 'audio/flac',
 
@@ -100,7 +100,13 @@ export async function startStaticServer(root) {
         res.writeHead(404).end();
         return;
       }
-      const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+      const ext = path.extname(file).toLowerCase();
+      // SVGZ is a gzip-encoded SVG representation. Its length and byte ranges
+      // still describe the stored bytes; the HTTP client performs decoding.
+      const assetHeaders = {
+        'Accept-Ranges': 'bytes', 'Content-Type': MIME[ext] ?? 'application/octet-stream',
+        ...(ext === '.svgz' && { 'Content-Encoding': 'gzip' }),
+      };
       if (req.method === 'HEAD') {
         const info = await stat(target);
         if (!info.isFile()) {
@@ -108,7 +114,7 @@ export async function startStaticServer(root) {
           return;
         }
         await access(target, constants.R_OK);
-        res.writeHead(200, { 'Accept-Ranges': 'bytes', 'Content-Type': type, 'Content-Length': info.size }).end();
+        res.writeHead(200, { ...assetHeaders, 'Content-Length': info.size }).end();
         return;
       }
       // Stream large assets with backpressure instead of allocating their full
@@ -132,7 +138,7 @@ export async function startStaticServer(root) {
         const { start, end } = range ?? { start: 0, end: size - 1 };
         const length = end - start + 1;
         res.writeHead(range ? 206 : 200, {
-          'Accept-Ranges': 'bytes', 'Content-Type': type, 'Content-Length': length,
+          ...assetHeaders, 'Content-Length': length,
           ...(range && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
         });
         if (length === 0) {
