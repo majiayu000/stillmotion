@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadScripts } from './helpers.mjs';
+
+function scene(rate, update) {
+  const animation = {
+    currentTime: 0, playbackRate: rate, playState: 'running', startTime: 0, pending: false,
+    effect: { getComputedTiming: () => ({ endTime: 2000 }) },
+    pause() { this.playState = 'paused'; this.startTime = null; this.pending = false; },
+    play() { this.playState = 'running'; this.pending = true; },
+  };
+  const document = {
+    documentElement: { classList: { add() {} } }, querySelectorAll: () => [],
+    getAnimations: () => [animation],
+  };
+  const { Stillmotion, window } = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+  Stillmotion.installCapture({ duration: 2000, update: t => update(t, animation) });
+  return t => { window.capture.renderAt(t); return animation.currentTime; };
+}
+
+for (const rate of [1, -1]) {
+  test('seeking then playing in one frame keeps the new position at rate ' + rate, () => {
+    const render = scene(rate, (t, animation) => {
+      if (t !== 100) return;
+      animation.currentTime = 700;
+      animation.play();
+    });
+    assert.equal(render(0), rate > 0 ? 0 : 2000);
+    assert.equal(render(100), 700);
+    assert.equal(render(200), 700 + rate * 100);
+  });
+}
+
+test('elapsed wall time on an already started timeline is not an authored seek', () => {
+  const render = scene(1, (t, animation) => {
+    if (t !== 100) return;
+    animation.play();
+    // A playback operation can still be pending on an already running timeline.
+    animation.startTime = 10;
+    animation.currentTime += 25;
+  });
+  assert.equal(render(100), 100);
+  assert.equal(render(200), 200);
+});
