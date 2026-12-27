@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './helpers.mjs';
 
-function scene(rate, changeRate, endTime = 1000) {
+function scene(rate, changeRate, endTime = 1000, currentTime = 0) {
   const animation = {
-    playbackRate: rate, playState: 'running', currentTime: 0,
+    playbackRate: rate, playState: 'running', currentTime,
     effect: { getComputedTiming: () => ({ endTime }) },
     pause() { this.playState = 'paused'; },
   };
@@ -56,4 +56,10 @@ test('an infinite effect does not acquire a finite forward boundary', () => {
   }, Infinity);
   for (const t of [0, 5000, 5500]) render(t);
   assert.deepEqual(sampled, [0, 10000, 9500]);
+});
+
+test('an infinite effect discovered in reverse counts down from its existing playhead', () => {
+  const { render, sampled } = scene(-2, undefined, Infinity, 750);
+  for (const t of [0, 125, 500]) render(t);
+  assert.deepEqual(sampled, [750, 500, 0]);
 });
