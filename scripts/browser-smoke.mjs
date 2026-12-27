@@ -6,6 +6,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const scratch = await mkdtemp(path.join(tmpdir(), 'stillmotion-browser-smoke-'));
@@ -43,6 +44,9 @@ try {
     asset: { version: '2.0' }, scenes: [{ name: 'Silent scene' }], scene: 0,
   }));
   await writeFile(path.join(scratch, 'palette.bin'), Buffer.from([0, 0, 0, 32, 192, 80, 255, 255, 255]));
+  await writeFile(path.join(scratch, 'badge.svgz'), gzipSync(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#20c050"/></svg>'
+  ));
   await writeFile(silent, `<!doctype html>
 <html><body><output id="clock"></output><script src="capture.js"></script>
 <script>const capture = false;</script><script type="module">
@@ -50,6 +54,15 @@ import model from './scene.gltf' with { type: 'json' };
 const label = model.scenes[model.scene].name;
 Stillmotion.installCapture({ duration: 1000, async update(t) {
   if (t === 0) {
+    const badge = new Image();
+    badge.src = './badge.svgz';
+    await badge.decode();
+    const canvas = document.body.appendChild(document.createElement('canvas'));
+    canvas.width = canvas.height = 8;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(badge, 0, 0);
+    if (ctx.getImageData(4, 4, 1, 1).data.join() !== '32,192,80,255')
+      throw Error('Compressed SVG did not render its authored color');
     const response = await fetch('./palette.bin', {headers: {Range: 'bytes=3-5'}});
     const color = new Uint8Array(await response.arrayBuffer());
     if (response.status !== 206 || color.join() !== '32,192,80') throw Error('Incorrect palette byte range');
