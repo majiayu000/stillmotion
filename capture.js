@@ -73,9 +73,10 @@
           clocks.set(a, clock);
         } else if (!clock) {
           // A finite animation playing backwards starts at its effect end.
-          // A zero-rate animation can still be running with an authored hold time.
-          // Only restart at zero if an earlier capture paused it.
-          const position = rate === 0 && !recorderPaused.has(a) ? (a.currentTime ?? 0)
+          // An infinite effect has no end to rewind to. When already running
+          // backwards, advance from its playhead instead of pinning it at zero.
+          const usePlayhead = rate === 0 || (rate < 0 && end === Infinity);
+          const position = usePlayhead && !recorderPaused.has(a) ? (a.currentTime ?? 0)
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
