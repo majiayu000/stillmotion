@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './helpers.mjs';
 
-test('capture seeks same-origin frames and leaves frame-local scroll timelines alone', () => {
+function checkEmbeddedDocument(localName) {
   class FrameScrollTimeline {}
   class PageScrollTimeline {}
   const timed = { playState: 'running', currentTime: null, pause() { this.playState = 'paused'; } };
@@ -16,10 +16,10 @@ test('capture seeks same-origin frames and leaves frame-local scroll timelines a
     getAnimations: () => [], querySelectorAll: () => [{ shadowRoot: shadow }],
   };
   const shadow = { ownerDocument: frameDocument, getAnimations: () => [timed, scroll], querySelectorAll: () => [] };
-  const frame = { localName: 'iframe', contentDocument: null };
+  const frame = { localName, contentDocument: null };
   const document = {
     documentElement: { classList: { add() {} } },
-    getAnimations: () => [], querySelectorAll: () => [frame, { localName: 'iframe', contentDocument: null }],
+    getAnimations: () => [], querySelectorAll: () => [frame, { localName, contentDocument: null }],
   };
   const page = loadScripts(['capture.js'], { document, ScrollTimeline: PageScrollTimeline, location: { search: '?capture=1' } });
   const seen = [];
@@ -32,4 +32,10 @@ test('capture seeks same-origin frames and leaves frame-local scroll timelines a
   assert.equal(timed.currentTime, 0);
   page.capture.renderAt(600);
   assert.deepEqual(seen, [500]);
-});
+}
+
+for (const localName of ['iframe', 'object']) {
+  test(`capture seeks same-origin ${localName} documents and leaves their scroll timelines alone`, () => {
+    checkEmbeddedDocument(localName);
+  });
+}

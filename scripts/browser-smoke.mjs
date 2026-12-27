@@ -88,6 +88,22 @@ Stillmotion.installCapture({ duration: 1000, async update(t) {
   const expected = [32, 192, 80];
   assert.ok(pixel.length === 3 && expected.every((v, i) => Math.abs(v - pixel[i]) <= 4),
     `Expected palette ${expected}, decoded ${[...pixel]}`);
+  // An SVG loaded via <object> has its own document and animation clock.
+  await writeFile(path.join(scratch, 'animated.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">
+<style>@keyframes fade { from { opacity: .2; } to { opacity: 1; } } rect { animation: fade 1s infinite linear; }</style>
+<rect width="80" height="80" fill="green"/></svg>`);
+  const objectPage = path.join(scratch, 'object.html');
+  await writeFile(objectPage, `<!doctype html><object id="art" type="image/svg+xml" data="animated.svg"></object>
+<script src="capture.js"></script><script>
+window.addEventListener('load', () => {
+  const animation = document.getElementById('art').contentDocument.getAnimations()[0];
+  Stillmotion.installCapture({ duration: 300, update(t) {
+    if (!animation || animation.currentTime === null || Math.abs(animation.currentTime - t) > 0.1)
+      throw Error('Embedded SVG animation did not reach virtual time ' + t);
+  } });
+});
+</script>`);
+  record(objectPage, scratch, path.join(scratch, 'object.mp4'), false, { seconds: 0.3, fps: 10, frames: 3 });
   // The page argument can use another alias for the served root. Inside that
   // root the browser needs the authored URL, even if the HTML is itself a link.
   const site = path.join(scratch, 'site');
