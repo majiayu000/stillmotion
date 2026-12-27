@@ -590,3 +590,27 @@ test('a renderer crash reported at encoder completion prevents publication', asy
   assert.equal(state.stagingRemoved, true);
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
+
+test('a JavaScript dialog interrupts a blocked frame without replacing the recording', async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { state, finished } = record(undefined, {
+    screenshotPage() {
+      entered.resolve();
+      return release.promise;
+    },
+  });
+  await entered.promise;
+  state.emitPage('dialog', { type: () => 'alert' });
+  try {
+    const deadline = new Promise((_, reject) =>
+      setImmediate(() => reject(new Error('still waiting for the dialog'))));
+    await assert.rejects(Promise.race([finished, deadline]), /Cannot record a page with an open JavaScript alert dialog/);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  } finally {
+    release.resolve(Buffer.from('synthetic PNG'));
+    await finished.catch(() => {});
+  }
+});

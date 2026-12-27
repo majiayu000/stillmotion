@@ -263,6 +263,9 @@ try {
       if (!pageErrors.length) pageErrors.push(error);
       reject(error);
     };
+    // A modal dialog blocks page JavaScript. The unattended recorder cannot
+    // choose an answer for the page, so stop and leave the previous export intact.
+    page.on('dialog', dialog => fail(new Error(`Cannot record a page with an open JavaScript ${dialog.type()} dialog`)));
     page.on('pageerror', fail); // Uncaught exception in page JavaScript.
     page.on('error', fail); // Chromium's renderer crashed.
   });

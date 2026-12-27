@@ -193,6 +193,10 @@ Stillmotion.installCapture({ duration: 1000, svg, update(t) {
 
   // Even when ffmpeg can produce a file, it must contain the screenshot video
   // and, when supplied, the soundtrack. A failed export preserves the old file.
+  const dialogPage = path.join(scratch, 'dialog.html');
+  await writeFile(dialogPage, `<!doctype html><script src="capture.js"></script><script>
+Stillmotion.installCapture({ duration: 100, update() { alert('preview needs attention'); } });
+</script>`);
   const imageAudio = path.join(scratch, 'image-instead-of-audio.html');
   await writeFile(imageAudio, `<!doctype html><script src="capture.js"></script><script>
 Stillmotion.installCapture({ duration: 100, update() {}, audio() {
@@ -219,6 +223,7 @@ Stillmotion.installCapture({ duration: 100, update() {}, audio() {
   for (const [page, name, diagnostic] of [
     [smil, 'audio-only.aac', /adts|only audio/i],
     [imageAudio, 'missing-audio.mp4', /matches no streams/i],
+    [dialogPage, 'dialog.mp4', /Cannot record a page with an open JavaScript alert dialog/],
     [truncatedAudio, 'truncated-audio.mp4', /corrupt|invalid data/i],
     [emptyAudio, 'empty-audio.mp4', /empty output/i],
   ]) {
