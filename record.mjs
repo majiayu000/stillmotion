@@ -242,10 +242,12 @@ try {
   // Watch whole phases, not individual frames: a race per frame would retain
   // one more reaction on this promise until the recording ends.
   const pageFailed = new Promise((_, reject) => {
-    page.on('pageerror', error => {
+    const fail = error => {
       if (!pageErrors.length) pageErrors.push(error);
       reject(error);
-    });
+    };
+    page.on('pageerror', fail); // Uncaught exception in page JavaScript.
+    page.on('error', fail); // Chromium's renderer crashed.
   });
   const watchPage = operation => Promise.race([operation, pageFailed]);
   await watchPage(page.setViewport({ width, height, deviceScaleFactor: 1 }));
