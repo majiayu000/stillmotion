@@ -14,9 +14,10 @@ function fixture({ nested = false, rate = 1 } = {}) {
       active.splice(active.indexOf(this), 1);
     },
     play() {
-      if (this.playState === 'idle') {
-        this.currentTime = this.playbackRate < 0 ? 1000 : 0;
-        active.push(this);
+      if (this.playState === 'idle') active.push(this);
+      const reverse = this.playbackRate < 0;
+      if (this.currentTime === null || (reverse ? this.currentTime <= 0 : this.currentTime >= 1000)) {
+        this.currentTime = reverse ? 1000 : 0;
       }
       this.playState = 'running';
     },
@@ -82,3 +83,17 @@ test('a cancellation observed during asynchronous drawing resets a later replay'
   await page.capture.renderAt(400);
   assert.equal(animation.currentTime, 200);
 });
+
+for (const rate of [1, -1]) {
+  test(`play() at the rate ${rate} playback boundary starts another capture pass`, () => {
+    const { animation, page } = fixture({ rate });
+    const start = rate < 0 ? 1000 : 0;
+    page.Stillmotion.installCapture({ duration: 2400, update(t) {
+      if (t === 1200 || t === 1500) animation.play();
+    } });
+    for (const [t, elapsed] of [[0, 0], [1000, 1000], [1200, 0], [1400, 200], [1500, 300], [1600, 400]]) {
+      page.capture.renderAt(t);
+      assert.equal(animation.currentTime, start + elapsed * rate, 'frame ' + t);
+    }
+  });
+}

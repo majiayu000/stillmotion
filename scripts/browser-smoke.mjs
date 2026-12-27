@@ -78,6 +78,9 @@ Stillmotion.installCapture({ duration:2000, update(t) {
   if (t === 250) jump.finish();
   if (t === 500 && Number(getComputedStyle(marker).opacity) !== 1)
     throw Error("The page's finished animation did not retain its endpoint");
+  if (t === 500) jump.play();
+  if (t === 750 && Math.abs(Number(getComputedStyle(marker).opacity) - 0.25) > 0.001)
+    throw Error("The page's replayed animation did not advance from its restart");
   if (t === 250) animation.playbackRate = 0;
   if (t === 500) animation.playbackRate = -1;
   if (t === 750) animation.playbackRate = -4;

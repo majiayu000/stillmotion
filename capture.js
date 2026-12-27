@@ -42,6 +42,13 @@
       }
     }
 
+    function replayedAtBoundary(a, written, end, rate) {
+      // play() auto-rewinds a completed effect. An ordinary mid-effect
+      // resume must keep its virtual clock, not adopt elapsed wall time.
+      if (a.playState !== 'running' || !Number.isFinite(end)) return false;
+      return rate < 0 ? written === 0 && a.currentTime === end : written === end && a.currentTime === 0;
+    }
+
     function seekAnimations(t, existingOnly = false) {
       // cancel() makes an animation idle and removes it from getAnimations().
       // Observe the previous pass before discovering new animations, so replay
@@ -80,10 +87,9 @@
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
-        } else if (!existingOnly && (a.playState === 'paused' || a.playState === 'finished') &&
-                   Number.isFinite(a.currentTime) && a.currentTime !== clock.written) {
-          // A scrub leaves the animation paused, but finish() moves it to the
-          // finished state. Keep the page's requested pose in either case.
+        } else if (!existingOnly && Number.isFinite(a.currentTime) && a.currentTime !== clock.written &&
+                   (a.playState === 'paused' || a.playState === 'finished' || replayedAtBoundary(a, clock.written, end, rate))) {
+          // Keep the page's scrub, finish(), or play() rewind as the new origin.
           clock.frame = t;
           clock.position = a.currentTime;
         } else if (clock.rate === 0) {
