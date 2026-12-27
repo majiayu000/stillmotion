@@ -22,8 +22,9 @@
         for (const { root, Scroll } of roots) {
           for (const element of root.querySelectorAll('*')) {
             if (element.shadowRoot) roots.push({ root: element.shadowRoot, Scroll });
-            if (element.localName === 'iframe') {
-              // Unavailable and cross-origin frame documents are null.
+            if (element.localName === 'iframe' || element.localName === 'object') {
+              // Both elements can host a separate document (including an SVG scene).
+              // Fallback content and inaccessible documents have no contentDocument.
               const child = element.contentDocument;
               if (child) roots.push({ root: child, Scroll: child.defaultView?.ScrollTimeline });
             }
