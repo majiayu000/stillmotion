@@ -181,6 +181,12 @@ Stillmotion.installCapture({ duration:2000, update(t) {
   if (t === 500) jump.play();
   if (t === 750 && Math.abs(Number(getComputedStyle(marker).opacity) - 0.25) > 0.001)
     throw Error("The page's replayed animation did not advance from its restart");
+  if (t === 750) {
+    jump.currentTime = 600;
+    jump.play();
+  }
+  if (t === 1000 && Math.abs(Number(getComputedStyle(marker).opacity) - 0.85) > 0.001)
+    throw Error("Seeking then playing lost the new position");
   if (t === 250) animation.playbackRate = 0;
   if (t === 500) animation.playbackRate = -1;
   if (t === 750) animation.playbackRate = -4;

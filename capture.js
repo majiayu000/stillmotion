@@ -43,10 +43,14 @@
       }
     }
 
-    function replayedAtBoundary(a, written, end, rate) {
-      // play() auto-rewinds a completed effect. An ordinary mid-effect
-      // resume must keep its virtual clock, not adopt elapsed wall time.
-      if (a.playState !== 'running' || !Number.isFinite(end)) return false;
+    function changedByPlay(a, written, end, rate) {
+      if (a.playState !== 'running') return false;
+      // A pending play without a start time still reports its held position.
+      // A changed value here can be an authored seek followed by play().
+      if (a.pending && a.startTime === null) return true;
+      // Once the timeline starts, do not adopt elapsed wall time. Only the
+      // known automatic rewind at a finite playback boundary is meaningful.
+      if (!Number.isFinite(end)) return false;
       return rate < 0 ? written === 0 && a.currentTime === end : written === end && a.currentTime === 0;
     }
 
@@ -89,7 +93,7 @@
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
         } else if (!existingOnly && Number.isFinite(a.currentTime) && a.currentTime !== clock.written &&
-                   (a.playState === 'paused' || a.playState === 'finished' || replayedAtBoundary(a, clock.written, end, rate))) {
+                   (a.playState === 'paused' || a.playState === 'finished' || changedByPlay(a, clock.written, end, rate))) {
           // Keep the page's scrub, finish(), or play() rewind as the new origin.
           clock.frame = t;
           clock.position = a.currentTime;
