@@ -68,15 +68,23 @@
     scheduleResolved(out, base, resolveCues(cues, voices), voices, from);
   }
 
-  function scheduleResolved(out, base, resolved, voices, from, until) {
+  function scheduleResolved(out, base, resolved, voices, from, renderWindow) {
     const ctx = out.context;
     for (const [c, voice] of resolved) {
       const delay = c.t - from;
       const at = base + Math.max(0, delay);
       // An offline voice starting at the exclusive end cannot contribute a sample.
       // Keep an overlapping voice's envelope intact; the render clips its tail.
-      // A decimal offset plus cue time may round one ULP below that same end.
-      if (until !== undefined && until - at <= Number.EPSILON * until) continue;
+      if (renderWindow) {
+        const { end, lastSample } = renderWindow;
+        // Adding a positive offset may round one ULP below the endpoint.
+        if (end - at <= Number.EPSILON * end) continue;
+        // Subtracting the seek offset can lose several ULPs of a short excerpt.
+        // Use the track times' precision only after the last output sample: at
+        // large offsets a genuine final sample can be within that tolerance.
+        if (from > 0 && at > lastSample &&
+            end - at <= Number.EPSILON * Math.max(from, c.t)) continue;
+      }
       if (c.dur != null) {
         // At a decimal end (e.g. 0.1 + 0.2 vs 0.3), a rounding residue
         // must not fire the voice again with a fresh release tail.
@@ -213,8 +221,9 @@
     const master = makeMaster(oc);
     // If the track started before this render, resume it at timeline zero.
     // Passing the negative base to Web Audio would produce invalid start times.
+    const renderWindow = { end: totalSec, lastSample: (length - 1) / sr };
     resolvedTracks.forEach(([base, resolved]) =>
-      scheduleResolved(master, Math.max(0, base), resolved, voices, Math.max(0, -base), totalSec));
+      scheduleResolved(master, Math.max(0, base), resolved, voices, Math.max(0, -base), renderWindow));
     return encodeWav(await oc.startRendering());
   }
 
