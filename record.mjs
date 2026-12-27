@@ -246,14 +246,25 @@ async function prepareFrame(t) {
 
 const { server, origin } = await startStaticServer(root);
 let browser, tmp, outputDir, abortEncoder;
+// Keep ownership of Ctrl+C: Puppeteer's default handler exits the process
+// immediately, bypassing our encoder and temporary-directory cleanup.
+const cancellation = new AbortController();
+function interrupt() {
+  process.exitCode = 130;
+  cancellation.abort(new Error('Recording interrupted'));
+}
+process.once('SIGINT', interrupt);
 try {
   browser = await puppeteer.launch({
     headless: true,
+    handleSIGINT: false,
+    signal: cancellation.signal,
     args: gpuArgs,
     ...(opt.chrome ? { executablePath: opt.chrome } : { channel: 'chrome' }),
   });
   tmp = await mkdtemp(path.join(tmpdir(), 'stillmotion-'));
   const page = await browser.newPage();
+  cancellation.signal.throwIfAborted();
   const pageErrors = [];
   // A failed page can leave its update, fonts or soundtrack promise pending.
   // Watch whole phases, not individual frames: a race per frame would retain
@@ -263,6 +274,7 @@ try {
       if (!pageErrors.length) pageErrors.push(error);
       reject(error);
     };
+    cancellation.signal.addEventListener('abort', () => reject(cancellation.signal.reason), { once: true });
     // A modal dialog blocks page JavaScript. The unattended recorder cannot
     // choose an answer for the page, so stop and leave the previous export intact.
     page.on('dialog', dialog => fail(new Error(`Cannot record a page with an open JavaScript ${dialog.type()} dialog`)));
@@ -311,6 +323,7 @@ try {
   // Stage next to the destination so a failed frame or page error cannot
   // replace an existing export. Preserve any suffix for ffmpeg's format detection.
   outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
+  cancellation.signal.throwIfAborted();
   const pending = path.join(outputDir, path.basename(out));
   // FFmpeg parses timestamps to microseconds and rejects scientific notation.
   const encoderDuration = durationSec < 1e-6 ? '1us' : String(durationSec);
@@ -403,9 +416,20 @@ try {
     throw new Error('Encoder did not produce a single output file; use a single-file format such as MP4');
   }
   if (pageErrors.length) throw pageErrors[0];
+  cancellation.signal.throwIfAborted();
   await rename(pending, out);
   console.log(`\nWrote ${out}`);
+} catch (error) {
+  if (!cancellation.signal.aborted) throw error;
 } finally {
+  try {
+    await cleanup();
+  } finally {
+    process.off('SIGINT', interrupt);
+  }
+}
+
+async function cleanup() {
   if (abortEncoder) await abortEncoder();
   try {
     await browser?.close();

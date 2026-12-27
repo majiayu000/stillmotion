@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -54,10 +54,11 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
       return screenshotPage ? screenshotPage(state.screenshots) : Buffer.from('synthetic PNG');
     },
   };
+  state.process = Object.assign(new EventEmitter(), { platform: 'linux', stdout: { write: value => state.progress.push(value) } });
   Object.assign(sandbox, {
     AbortController, Buffer, once, path,
     console: { log() {} },
-    process: { platform: 'linux', stdout: { write: (value) => state.progress.push(value) } },
+    process: state.process,
     parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(out === undefined ? [] : ['--out', out]), ...(width === undefined ? [] : ['--width', String(width)]), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
@@ -69,7 +70,10 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
       isFile: () => file === path.resolve('fixture.html'),
     }),
 
-    readdir: async () => stagedEntries ?? [path.basename(state.encoders.at(-1).args.at(-1))],
+    readdir: async () => {
+      inspectStaging?.();
+      return stagedEntries ?? [path.basename(state.encoders.at(-1).args.at(-1))];
+    },
     rename: async (from, to) => state.published.push([from, to]),
     writeFile: async (file, bytes) => state.writes.push({ file, bytes }),
     rm: async (dir) => {
@@ -82,9 +86,10 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
     startStaticServer: async () => ({
       origin: 'http://127.0.0.1:1234', server: { close: () => state.closed.push('server') },
     }),
-    puppeteer: { launch: async () => ({
-      newPage: async () => page, close: async () => state.closed.push('browser'),
-    }) },
+    puppeteer: { launch: async options => {
+      state.launchOptions = options;
+      return { newPage: async () => page, close: async () => state.closed.push('browser') };
+    } },
     spawn(command, args) {
       state.encoders.push({ command, args: Array.from(args) });
       const ff = new EventEmitter();
@@ -106,8 +111,8 @@ for (const failure of ['launch', 'mkdtemp']) {
     const error = new Error('synthetic startup failure');
     const closed = [];
     const sandbox = {
-      path,
-      process: { platform: 'linux' },
+      path, AbortController,
+      process: Object.assign(new EventEmitter(), { platform: 'linux' }),
       parseArgs: () => ({ tokens: [], values: { page: 'fixture.html', root: '.', out: 'out.mp4' } }),
       startStaticServer: async () => ({ server: { close: () => closed.push('server') } }),
       puppeteer: {
@@ -622,4 +627,44 @@ test('a JavaScript dialog interrupts a blocked frame without replacing the recor
     release.resolve(Buffer.from('synthetic PNG'));
     await finished.catch(() => {});
   }
+});
+
+for (const phase of ['soundtrack', 'screenshot', 'encoder exit']) {
+  test(`Ctrl+C during ${phase} unwinds the export and preserves the destination`, async () => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const block = () => { entered.resolve(); return release.promise; };
+    const { state, finished } = record(phase === 'soundtrack' ? block : undefined, {
+      screenshotPage: phase === 'screenshot' ? block : undefined,
+      endInput: phase === 'encoder exit' ? ff => block().then(() => ff.emit('close', 0)) : undefined,
+    });
+    await entered.promise;
+    try {
+      state.process.emit('SIGINT');
+      await Promise.race([finished, new Promise((_, reject) =>
+        setImmediate(() => reject(new Error('interrupted export is still blocked'))))]);
+      // Puppeteer's default SIGINT handler calls process.exit(130) before cleanup.
+      assert.equal(state.launchOptions.handleSIGINT, false);
+      assert.equal(state.launchOptions.signal.aborted, true);
+      assert.equal(state.process.exitCode, 130);
+      assert.equal(state.process.listenerCount('SIGINT'), 0);
+      assert.deepEqual(state.published, []);
+      assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+      if (phase === 'soundtrack') assert.deepEqual(state.encoders, []);
+      else assert.equal(state.stagingRemoved, true);
+    } finally {
+      release.resolve(phase === 'soundtrack' ? '' : Buffer.from('synthetic PNG'));
+      await finished.catch(() => {});
+    }
+  });
+}
+
+test('Ctrl+C after encoding and before publication leaves the destination intact', async () => {
+  const { state, finished } = record(undefined, {
+    inspectStaging() { state.process.emit('SIGINT'); },
+  });
+  await finished;
+  assert.equal(state.process.exitCode, 130);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
 });
