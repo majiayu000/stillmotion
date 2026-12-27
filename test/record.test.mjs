@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -33,6 +33,8 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   sandbox.capture.audioWav = audio;
   // Classic-script lexical bindings coexist with properties on the browser window.
   if (shadowCapture) vm.runInContext('const capture = false', sandbox);
+  const installedHook = sandbox.capture;
+  if (waitForHook) sandbox.capture = undefined;
   let evaluations = 0;
   const events = new EventEmitter();
   // Puppeteer's event emitter allows page crashes without a subscriber.
@@ -47,6 +49,12 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
       const result = fn(arg);
       if (++evaluations === metadataErrorAt) state.onPageError(metadataError);
       return result;
+    },
+    async waitForFunction(predicate, options) {
+      state.hookTimeout = options.timeout;
+      await waitForHook(() => { sandbox.capture = installedHook; }, state);
+      if (!predicate()) throw Object.assign(new Error('Timed out'), { name: 'TimeoutError' });
+      return { dispose() { state.releasedHookResult = true; } };
     },
     async screenshot() {
       state.screenshots++;
@@ -146,6 +154,35 @@ test('recorder reports a failed main-document response before inspecting the pag
     assert.deepEqual(state.published, []);
     assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
   }
+});
+
+test('a scene can finish initializing its capture hook after document load', async () => {
+  const { state, finished } = record(undefined, {
+    waitForHook: async install => { await new Promise(resolve => setImmediate(resolve)); install(); },
+  });
+  await finished;
+  assert.equal(state.releasedHookResult, true);
+  assert.deepEqual(state.frames, [0, 1000 / 30, 2000 / 30]);
+  assert.equal(state.published.length, 1);
+});
+
+test('an absent capture hook times out without encoding or publishing', async () => {
+  const { state, finished } = record(undefined, { waitForHook() {} });
+  await assert.rejects(finished, /did not call Stillmotion\.installCapture\(\) within 30 seconds/);
+  assert.equal(state.hookTimeout, 30_000);
+  assert.equal(state.encoders.length, 0);
+  assert.deepEqual(state.published, []);
+});
+
+test('a startup page error ends the hook wait without hiding the cause', async () => {
+  const error = new Error('scene initialization failed');
+  const { state, finished } = record(undefined, { waitForHook: (_install, state) => {
+    state.onPageError(error);
+    return new Promise(() => {});
+  } });
+  await assert.rejects(finished, actual => actual === error);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  assert.deepEqual(state.published, []);
 });
 
 test('recorder exports frames without a soundtrack when audio is omitted', async () => {

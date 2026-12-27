@@ -304,10 +304,17 @@ try {
   if (response && !response.ok()) throw new Error(`Could not load recording page: HTTP ${response.status()}`);
   await watchPage(page.evaluate(prepareFrame));
   if (pageErrors.length) throw pageErrors[0];
-  const hasCapture = await watchPage(page.evaluate(() => typeof window.capture?.renderAt === 'function'));
+  const captureReady = () => typeof window.capture?.renderAt === 'function';
+  const hasCapture = await watchPage(page.evaluate(captureReady));
   if (pageErrors.length) throw pageErrors[0];
   if (!hasCapture) {
-    throw new Error('Page did not call Stillmotion.installCapture() — see README "Page contract"');
+    // Scene setup may finish after load (for example, an async model loader).
+    // Keep startup bounded and propagate page errors or cancellation immediately.
+    const ready = page.waitForFunction(captureReady, { polling: 50, timeout: 30_000 }).catch(error => {
+      if (error.name !== 'TimeoutError') throw error;
+      throw new Error('Page did not call Stillmotion.installCapture() within 30 seconds — see README "Page contract"');
+    });
+    await watchPage(ready.then(handle => handle.dispose()));
   }
 
   const totalMs = await watchPage(page.evaluate(() => window.capture.duration));

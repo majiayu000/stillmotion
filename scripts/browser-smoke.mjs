@@ -91,7 +91,7 @@ try {
 <script>const capture = false;</script><script type="module">
 import model from './scene.gltf' with { type: 'json' };
 const label = model.scenes[model.scene].name;
-Stillmotion.installCapture({ duration: 1000, async update(t) {
+async function update(t) {
   if (t === 0) {
     const badge = new Image();
     badge.src = './badge.svgz';
@@ -108,7 +108,11 @@ Stillmotion.installCapture({ duration: 1000, async update(t) {
     document.body.style.backgroundColor = 'rgb(' + color.join() + ')';
   }
   document.getElementById('clock').textContent = label + ': ' + t;
-} });
+}
+// Simulate a scene that finishes loading assets after the document is ready.
+window.addEventListener('load', () => {
+  setTimeout(() => Stillmotion.installCapture({ duration: 1000, update }), 250);
+}, { once: true });
 </script></body></html>`);
   const silentOutput = path.join(scratch, 'silent.mp4');
   record(silent, scratch, silentOutput, false);
