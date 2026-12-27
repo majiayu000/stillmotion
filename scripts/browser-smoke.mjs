@@ -71,7 +71,23 @@ Stillmotion.installCapture({ duration: 1000, async update(t) {
   document.getElementById('clock').textContent = label + ': ' + t;
 } });
 </script></body></html>`);
-  record(silent, scratch, path.join(scratch, 'silent.mp4'), false);
+  const silentOutput = path.join(scratch, 'silent.mp4');
+  record(silent, scratch, silentOutput, false);
+  // The page paints its background from the palette. Check both the advertised
+  // matrix and the stored samples: tagging BT.601 bytes as BT.709 is not enough.
+  const color = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_space,color_range',
+    '-of', 'json', silentOutput,
+  ], { encoding: 'utf8', timeout: 15_000 })).streams[0];
+  assert.equal(color.color_space, 'bt709');
+  assert.equal(color.color_range, 'tv');
+  const pixel = execFileSync('ffmpeg', [
+    '-v', 'error', '-i', silentOutput, '-vf', 'scale=in_color_matrix=bt709,format=rgb24,crop=1:1:160:90',
+    '-frames:v', '1', '-f', 'rawvideo', 'pipe:1',
+  ], { timeout: 15_000 });
+  const expected = [32, 192, 80];
+  assert.ok(pixel.length === 3 && expected.every((v, i) => Math.abs(v - pixel[i]) <= 4),
+    `Expected palette ${expected}, decoded ${[...pixel]}`);
   // The page argument can use another alias for the served root. Inside that
   // root the browser needs the authored URL, even if the HTML is itself a link.
   const site = path.join(scratch, 'site');

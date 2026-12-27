@@ -158,7 +158,7 @@ Pages are served from a throwaway local HTTP server on a random port (ES modules
 ## Limitations
 
 - Anything time-based that you drive yourself (`requestAnimationFrame` loops, `<video>`, canvas animations) must read time from `update(ms)` in capture mode.
-- Output is H.264 MP4 with yuv420p; transparency is not preserved.
+- Output is H.264 MP4 with yuv420p; RGB screenshots are converted using the BT.709 matrix and tagged as limited range. Transparency is not preserved.
 - Recording speed depends on page complexity. GPU rendering is enabled by default (Metal on macOS).
 
 ## License

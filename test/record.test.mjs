@@ -159,6 +159,15 @@ test('recorder exports frames without a soundtrack when audio is omitted', async
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
 
+test('recorder encodes and signals a consistent limited-range BT.709 color matrix', async () => {
+  const { state, finished } = record();
+  await finished;
+  const { args } = state.encoders[0];
+  assert.equal(args[args.indexOf('-vf') + 1], 'scale=out_color_matrix=bt709:out_range=tv');
+  assert.equal(args[args.indexOf('-colorspace') + 1], 'bt709');
+  assert.equal(args[args.indexOf('-color_range') + 1], 'tv');
+});
+
 test('recorder uses the window hook when a page declares its own capture binding', async () => {
   const bytes = Buffer.from('synthetic WAV');
   const { state, finished } = record(() => bytes.toString('base64'), { shadowCapture: true });

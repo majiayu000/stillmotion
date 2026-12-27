@@ -325,7 +325,11 @@ try {
     // Require the screenshot stream and the authored soundtrack (when present).
     // Automatic selection can drop video or substitute an image from the audio input.
     '-map', '0:v:0', ...(hasAudio ? ['-map', '1:a:0'] : []),
+    // Use the same matrix for RGB screenshots and the exported video's signal.
+    // With no matrix, the encoder can emit BT.601 samples that HD players read as BT.709.
+    '-vf', 'scale=out_color_matrix=bt709:out_range=tv',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-colorspace', 'bt709', '-color_range', 'tv',
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
     '-t', encoderDuration, '-movflags', '+faststart',
     ...(path.extname(pending) ? [] : ['-f', 'mp4']), pending,
