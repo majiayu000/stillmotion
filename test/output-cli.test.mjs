@@ -72,6 +72,24 @@ test('CLI does not normalize an output directory suffix into a filename', () => 
   }
 });
 
+test('CLI refuses metadata and still-image outputs before they can replace an asset', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-nonvideo-'));
+  try {
+    for (const output of ['clip.ffmeta', 'cover.PNG', 'frame.jpg', 'poster.tiff']) {
+      writeFileSync(path.join(dir, output), 'existing asset');
+      const result = spawnSync(process.execPath, [cli, '--page', 'absent.html', '--root', '.', '--out', output],
+        { cwd: dir, encoding: 'utf8', timeout: 5000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /^stillmotion: --out must name a video format/, output);
+      assert.equal(readFileSync(path.join(dir, output), 'utf8'), 'existing asset');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('CLI rejects segmented outputs before launching Chrome or replacing a file', () => {
   const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
   const dir = mkdtempSync(path.join(tmpdir(), 'stillmotion-segmented-output-test-'));
