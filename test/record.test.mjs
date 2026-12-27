@@ -32,8 +32,13 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   sandbox.capture.duration = duration;
   sandbox.capture.audioWav = audio;
   let evaluations = 0;
+  const events = new EventEmitter();
+  // Puppeteer's event emitter allows page crashes without a subscriber.
+  events.on('error', () => {});
+  state.onPageError = error => events.emit('pageerror', error);
+  state.emitPage = (name, error) => events.emit(name, error);
   const page = {
-    on(name, fn) { if (name === 'pageerror') state.onPageError = fn; },
+    on: (name, fn) => events.on(name, fn),
     async setViewport(v) { state.viewport = v; },
     async goto() { return { ok: () => navigationStatus >= 200 && navigationStatus < 300, status: () => navigationStatus }; },
     async evaluate(fn, arg) {
@@ -518,15 +523,16 @@ for (const stagedFileType of ['directory', 'symlink', 'fifo']) {
   });
 }
 
-for (const phase of ['soundtrack', 'frame preparation', 'screenshot', 'encoder drain', 'encoder exit']) {
-  test(`a page error interrupts pending ${phase} without publishing`, async () => {
+const pendingPhases = ['soundtrack', 'frame preparation', 'screenshot', 'encoder drain', 'encoder exit'];
+for (const [phase, event] of pendingPhases.flatMap(phase => ['pageerror', 'error'].map(event => [phase, event]))) {
+  test(`Puppeteer ${event} interrupts pending ${phase} without publishing`, async () => {
     const entered = Promise.withResolvers();
     const release = Promise.withResolvers();
     const block = () => {
       entered.resolve();
       return release.promise;
     };
-    const failure = new Error('synthetic uncaught page exception');
+    const failure = new Error(event === 'error' ? 'synthetic renderer crash' : 'synthetic uncaught page exception');
     const { state, finished } = record(phase === 'soundtrack' ? block : undefined, {
       updatePage(win) {
         if (phase === 'frame preparation') win.document.fonts.ready = block();
@@ -544,7 +550,7 @@ for (const phase of ['soundtrack', 'frame preparation', 'screenshot', 'encoder d
       },
     });
     await entered.promise;
-    state.onPageError(failure);
+    state.emitPage(event, failure);
     try {
       const deadline = new Promise((_, reject) =>
         setImmediate(() => reject(new Error('still waiting for ' + phase))));
@@ -559,3 +565,17 @@ for (const phase of ['soundtrack', 'frame preparation', 'screenshot', 'encoder d
     }
   });
 }
+
+test('a renderer crash reported at encoder completion prevents publication', async () => {
+  const failure = new Error('synthetic renderer crash');
+  const { state, finished } = record(undefined, {
+    endInput(ff) {
+      state.emitPage('error', failure);
+      ff.emit('close', 0);
+    },
+  });
+  await assert.rejects(finished, error => error === failure);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
