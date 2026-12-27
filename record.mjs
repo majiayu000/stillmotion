@@ -227,7 +227,7 @@ const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-
 // Runs in the page. Every browsing context has an independent FontFaceSet;
 // waiting only on the top document can capture fallback text in an iframe.
 async function prepareFrame(t) {
-  if (t !== undefined) await capture.renderAt(t);
+  if (t !== undefined) await window.capture.renderAt(t);
   const pending = [];
   const windows = [window];
   for (const view of windows) {
@@ -281,7 +281,7 @@ try {
     throw new Error('Page did not call Stillmotion.installCapture() — see README "Page contract"');
   }
 
-  const totalMs = await watchPage(page.evaluate(() => capture.duration));
+  const totalMs = await watchPage(page.evaluate(() => window.capture.duration));
   if (pageErrors.length) throw pageErrors[0];
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
     throw new Error('capture.duration must be a positive finite number of milliseconds');
@@ -297,10 +297,10 @@ try {
     throw new Error('Recording frame count exceeds the safe integer range; reduce --fps or --seconds');
   }
   const wav = path.join(tmp, 'audio.wav');
-  const hasAudio = await watchPage(page.evaluate(() => capture.audioWav !== undefined));
+  const hasAudio = await watchPage(page.evaluate(() => window.capture.audioWav !== undefined));
   if (pageErrors.length) throw pageErrors[0];
   if (hasAudio) {
-    const audioBase64 = await watchPage(page.evaluate(() => capture.audioWav()));
+    const audioBase64 = await watchPage(page.evaluate(() => window.capture.audioWav()));
     if (pageErrors.length) throw pageErrors[0];
     await writeFile(wav, Buffer.from(audioBase64, 'base64'));
   }

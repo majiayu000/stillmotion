@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -31,6 +31,8 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   // Pages can supply properties independently of the helper contract.
   sandbox.capture.duration = duration;
   sandbox.capture.audioWav = audio;
+  // Classic-script lexical bindings coexist with properties on the browser window.
+  if (shadowCapture) vm.runInContext('const capture = false', sandbox);
   let evaluations = 0;
   const events = new EventEmitter();
   // Puppeteer's event emitter allows page crashes without a subscriber.
@@ -155,6 +157,15 @@ test('recorder exports frames without a soundtrack when audio is omitted', async
   assert.deepEqual(state.frames, [0, 1000 / 30, 2000 / 30]);
   assert.equal(state.screenshots, 3);
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
+test('recorder uses the window hook when a page declares its own capture binding', async () => {
+  const bytes = Buffer.from('synthetic WAV');
+  const { state, finished } = record(() => bytes.toString('base64'), { shadowCapture: true });
+  await finished;
+  assert.deepEqual(state.frames, [0, 1000 / 30, 2000 / 30]);
+  assert.deepEqual(state.writes, [{ file: '/tmp/stillmotion-test/audio.wav', bytes }]);
+  assert.equal(state.published.length, 1);
 });
 
 test('recorder still renders and muxes a supplied soundtrack', async () => {

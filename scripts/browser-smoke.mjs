@@ -43,7 +43,8 @@ try {
     asset: { version: '2.0' }, scenes: [{ name: 'Silent scene' }], scene: 0,
   }));
   await writeFile(silent, `<!doctype html>
-<html><body><output id="clock"></output><script src="capture.js"></script><script type="module">
+<html><body><output id="clock"></output><script src="capture.js"></script>
+<script>const capture = false;</script><script type="module">
 import model from './scene.gltf' with { type: 'json' };
 const label = model.scenes[model.scene].name;
 Stillmotion.installCapture({ duration: 1000, update(t) {
