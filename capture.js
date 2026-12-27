@@ -79,6 +79,12 @@
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
+        } else if (!existingOnly && a.playState === 'paused' &&
+                   Number.isFinite(a.currentTime) && a.currentTime !== clock.written) {
+          // The page scrubbed this recorder-paused animation during update().
+          // Keep its requested pose for the screenshot and advance from here.
+          clock.frame = t;
+          clock.position = a.currentTime;
         } else if (clock.rate === 0) {
           // The virtual clock didn't advance, but the page may have scrubbed it.
           // Use that pose as the anchor if playback resumes on this frame.
@@ -99,6 +105,7 @@
           recorderPaused.add(a);
         }
         a.currentTime = position;
+        clock.written = a.currentTime; // Compare browser readback, not an unrounded double.
         if (!existingOnly) lastSeek.add(a);
         hasPausedAnimations = true;
       }
