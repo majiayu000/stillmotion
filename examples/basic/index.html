@@ -53,8 +53,11 @@
       const elapsed = performance.now() - start;
       const next = Math.floor(elapsed / DURATION), ms = elapsed % DURATION;
       // A click can arrive before the first frame of a new loop.
-      if (toggle) soundButton.setAttribute('aria-pressed', String(player.toggle(cues, ms / 1000)));
-      else if (next !== cycle) player.play(cues, ms / 1000);
+      if (toggle) {
+        const enabled = player.toggle(cues, ms / 1000);
+        soundButton.setAttribute('aria-pressed', String(enabled));
+        if (enabled) player.ready.catch(() => soundButton.setAttribute('aria-pressed', String(player.on)));
+      } else if (next !== cycle) player.play(cues, ms / 1000);
       cycle = next;
       update(ms);
     }

@@ -7,7 +7,7 @@ import { FakeAudioContext, loadScripts } from './helpers.mjs';
 const html = readFileSync(new URL('../examples/basic/index.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function example() {
+function example(resume = () => {}) {
   let elapsed = 0, frame, click;
   const notes = [];
   const clock = {};
@@ -20,7 +20,7 @@ function example() {
     document: { getElementById: (id) => id === 'hint' ? hint : clock },
     addEventListener(name, fn) { if (name === 'click') click = fn; },
     requestAnimationFrame(fn) { frame = fn; },
-    AudioContext: class extends FakeAudioContext { resume() {} },
+    AudioContext: class extends FakeAudioContext { resume() { return resume(); } },
     setTimeout(fn) { fn(); },
   });
   page.Stillmotion.voices = { pluck(ctx, out, at, cue) { notes.push(cue.t); } };
@@ -69,5 +69,17 @@ test('sound has a native toggle button that reports the player state', () => {
   page.tick(4000);
   assert.equal(page.hint.pressed, 'true');
   page.toggle(4500);
+  assert.equal(page.hint.pressed, 'false');
+});
+
+test('the sound button resets if the browser cannot resume the context', async () => {
+  const startup = Promise.withResolvers();
+  const settled = startup.promise.catch(() => {});
+  const page = example(() => startup.promise);
+  page.toggle(1000);
+  assert.equal(page.hint.pressed, 'true');
+  startup.reject(new Error('synthetic resume failure'));
+  await settled;
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(page.hint.pressed, 'false');
 });

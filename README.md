@@ -127,6 +127,8 @@ button.onclick = () => player.toggle(cues, currentSeconds);
 | `hum` | `dur` | electrical hum |
 | `boom` | | deep closing hit |
 
+`LivePlayer.toggle()` returns the requested on/off state synchronously. After toggling on, `await player.ready` to check whether the browser resumed audio. If it fails, the promise rejects and the player turns off unless a newer toggle has replaced that request.
+
 Other helpers on `Stillmotion.audio`: `schedule(out, base, cues, voices, from)`, `env`, `osc`, `noise`, `makeMaster`, `encodeWav`, `renderWavBase64(totalSec, tracks, voices, sampleRate)`.
 
 For offline tracks, `base` is the track start in seconds on the export timeline. A negative `base` starts the render partway into that track: earlier one-shots are skipped and overlapping sustained cues are shortened to their remaining duration. `renderWavBase64` skips voice calls that start at or after `totalSec`; an earlier cue keeps its envelope, and the WAV ends at the render boundary.
