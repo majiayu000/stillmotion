@@ -50,3 +50,23 @@ test('offline clipping uses the cue start observed inside the render window', as
   assert.deepEqual(starts, [0.025]);
   assert.equal(Buffer.from(wav, 'base64').readUInt32LE(40), 800 * 4);
 });
+
+for (const key of ['t', 'dur']) {
+  test(`a sustained cue reads its ${key} getter only during preflight`, () => {
+    let reads = 0;
+    const meta = Symbol('custom');
+    const cue = { kind: 'mark', t: 1, dur: 3, [meta]: 'ok' };
+    Object.defineProperty(cue, key, {
+      enumerable: true, get() {
+        if (++reads !== 1) throw new Error('timing getter is no longer valid');
+        return key === 't' ? 1 : 3;
+      },
+    });
+    const marks = [];
+    audio.schedule(new FakeAudioContext().createGain(), 10, [cue], {
+      mark(_ctx, _out, at, c) { marks.push([at, c.t, c.dur, c[meta]]); },
+    }, 2);
+    assert.deepEqual(marks, [[10, 1, 2, 'ok']]);
+    assert.equal(reads, 1);
+  });
+}
