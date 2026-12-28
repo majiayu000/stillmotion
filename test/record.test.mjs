@@ -13,10 +13,10 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook, startupFonts = Promise.resolve() } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
-    fonts: { ready: Promise.resolve() },
+    fonts: { ready: startupFonts },
     getAnimations: () => [],
     querySelectorAll: () => [],
     documentElement: { classList: { add() {} } },
@@ -172,6 +172,41 @@ test('an absent capture hook times out without encoding or publishing', async ()
   assert.equal(state.hookTimeout, 30_000);
   assert.equal(state.encoders.length, 0);
   assert.deepEqual(state.published, []);
+});
+
+test('startup fonts cannot postpone the missing capture hook timeout', async () => {
+  const fonts = Promise.withResolvers();
+  const { state, finished } = record(undefined, { startupFonts: fonts.promise, waitForHook() {} });
+  const rejected = assert.rejects(finished, /did not call Stillmotion\.installCapture\(\) within 30 seconds/);
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.hookTimeout, 30_000);
+    await rejected;
+    assert.equal(state.encoders.length, 0);
+    assert.deepEqual(state.published, []);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  } finally {
+    fonts.resolve();
+    await rejected;
+  }
+});
+
+test('a ready hook still waits for startup fonts before encoding', async () => {
+  const fonts = Promise.withResolvers();
+  const { state, finished } = record(undefined, {
+    startupFonts: fonts.promise, waitForHook(install) { install(); },
+  });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.releasedHookResult, true);
+    assert.equal(state.encoders.length, 0);
+    assert.equal(state.screenshots, 0);
+  } finally {
+    fonts.resolve();
+    await finished;
+  }
+  assert.equal(state.screenshots, 3);
+  assert.equal(state.published.length, 1);
 });
 
 test('a startup page error ends the hook wait without hiding the cause', async () => {
