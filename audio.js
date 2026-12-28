@@ -137,6 +137,8 @@
   // Live playback: each play() gets a fresh bus; the previous bus fades out and disconnects.
   // Browsers require a user gesture before audio starts, so call toggle() from a click/keypress.
   class LivePlayer {
+    #ready = Promise.resolve();
+    get ready() { return this.#ready; }
     constructor(voices) {
       this.voices = voices;
       this.ctx = null;
@@ -170,7 +172,15 @@
         this.master = makeMaster(this.ctx);
       }
       if (!this.on) {
-        this.ctx.resume();
+        // Keep toggle() synchronous, but expose the browser's completion and
+        // undo this activation if it fails. An older rejection cannot stop a retry.
+        const ready = this.#ready = Promise.resolve(this.ctx.resume());
+        ready.catch(() => {
+          if (this.#ready !== ready || !this.on) return;
+          this.on = false;
+          this.bus?.disconnect();
+          this.bus = null;
+        });
         this.#playResolved(resolved, from);
         this.on = true;
       } else {
