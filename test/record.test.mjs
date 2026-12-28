@@ -521,6 +521,36 @@ test('recorder attempts workspace cleanup when staging cleanup fails', async () 
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
 
+test('recorder retains both recording and cleanup failures', async () => {
+  const renderError = new Error('synthetic scene update failure');
+  const cleanupError = new Error('synthetic staging cleanup failure');
+  const { state, finished } = record(undefined, { updateError: renderError, stagedCleanupError: cleanupError });
+  await assert.rejects(finished, actual => {
+    assert.equal(actual.name, 'AggregateError');
+    assert.equal(actual.cause, renderError);
+    assert.deepEqual(Array.from(actual.errors), [renderError, cleanupError]);
+    return true;
+  });
+  assert.deepEqual(state.frames, [0]);
+  assert.equal(state.screenshots, 0);
+  assert.deepEqual(state.published, []);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  assert.equal(state.process.listenerCount('SIGINT'), 0);
+});
+
+test('cancelled recorder still reports a cleanup failure', async () => {
+  const cleanupError = new Error('synthetic staging cleanup failure');
+  const { state, finished } = record(undefined, {
+    stagedCleanupError: cleanupError,
+    inspectStaging() { state.process.emit('SIGINT'); },
+  });
+  await assert.rejects(finished, actual => actual === cleanupError);
+  assert.equal(state.process.exitCode, 130);
+  assert.equal(state.process.listenerCount('SIGINT'), 0);
+  assert.deepEqual(state.published, []);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
 for (const asynchronous of [false, true]) {
   test(`recorder skips unnecessary frame work after a ${asynchronous ? 'scheduled' : 'synchronous'} pipe error`, async () => {
     const error = new Error('synthetic pipe failure with no backpressure');
