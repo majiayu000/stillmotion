@@ -42,3 +42,60 @@ test('elapsed wall time on an already started timeline is not an authored seek',
   assert.equal(render(100), 100);
   assert.equal(render(200), 200);
 });
+
+function newAnimationScene(rate, timing, { atInstall = false, seek = true, pending = true, startTime = null } = {}) {
+  const active = [];
+  const document = {
+    documentElement: { classList: { add() {} } }, querySelectorAll: () => [],
+    getAnimations: () => active,
+  };
+  const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+  const endpoint = rate < 0 ? 2000 : 0;
+  const add = () => {
+    const animation = {
+      currentTime: endpoint, playbackRate: rate, playState: 'running', pending, startTime,
+      effect: { getComputedTiming: () => ({ endTime: 2000 }) },
+      pause() { this.playState = 'paused'; this.pending = false; this.startTime = null; },
+    };
+    if (seek) animation.currentTime = 700;
+    active.push(animation);
+  };
+  if (atInstall) add();
+  page.Stillmotion.installCapture({ duration: 2000, update(t) {
+    if (t !== 300 || atInstall) return;
+    if (timing === 'after-await') return Promise.resolve().then(add);
+    add();
+    if (timing === 'before-await') return Promise.resolve();
+  } });
+  return async t => {
+    await page.capture.renderAt(t);
+    return active[0]?.currentTime;
+  };
+}
+
+for (const rate of [1, -1]) {
+  for (const timing of ['sync', 'before-await', 'after-await']) {
+    test('newly discovered pending animation keeps its seek (rate ' + rate + ', ' + timing + ')', async () => {
+      const render = newAnimationScene(rate, timing);
+      assert.equal(await render(0), undefined);
+      assert.equal(await render(300), 700);
+      assert.equal(await render(400), 700 + 100 * rate);
+    });
+
+    test('ordinary new animation and started timelines keep their original virtual origin (rate ' + rate + ', ' + timing + ')', async () => {
+      const endpoint = rate < 0 ? 2000 : 0;
+      for (const options of [
+        { seek: false },
+        { pending: false, startTime: 10 },
+        { pending: true, startTime: 10 },
+        { atInstall: true },
+      ]) {
+        const render = newAnimationScene(rate, timing, options);
+        assert.equal(await render(0), options.atInstall ? endpoint : undefined);
+        const expected = endpoint + (options.atInstall ? 300 * rate : 0);
+        assert.equal(await render(300), expected);
+        assert.equal(await render(400), expected + 100 * rate);
+      }
+    });
+  }
+}
