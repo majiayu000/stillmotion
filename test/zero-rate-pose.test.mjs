@@ -59,3 +59,28 @@ test('reinstalling starts a fresh clock for a recorder-paused zero-rate animatio
   install();
   assert.equal(animation.currentTime, 0);
 });
+
+for (const [rate, endTime] of [[0, 1000], [-1, Infinity]]) {
+  test('reinstall keeps a resumed animation\'s authored playhead at rate ' + rate, () => {
+    for (const pending of [true, false]) {
+      const { active, animation, install, render } = scene();
+      animation.playbackRate = 1;
+      animation.effect.getComputedTiming = () => ({ endTime });
+      active.push(animation);
+      install();
+      render(100);
+      assert.equal(animation.playState, 'paused');
+
+      // The page seeks and plays the same animation before installing the next capture.
+      animation.currentTime = 480;
+      animation.playbackRate = rate;
+      animation.playState = 'running';
+      animation.pending = pending;
+      animation.startTime = pending ? null : 0;
+      install();
+      assert.equal(animation.currentTime, 480);
+      render(100);
+      assert.equal(animation.currentTime, 480 + 100 * rate);
+    }
+  });
+}
