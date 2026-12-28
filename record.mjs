@@ -262,14 +262,18 @@ async function prepareFrame(t) {
 
 const { server, origin } = await startStaticServer(root);
 let browser, tmp, outputDir, abortEncoder, recordingFailure;
-// Keep ownership of Ctrl+C: Puppeteer's default handler exits the process
-// immediately, bypassing our encoder and temporary-directory cleanup.
+// Own termination for the whole export, including stages that no longer use Chrome.
 const cancellation = new AbortController();
-function interrupt() {
-  process.exitCode = 130;
-  cancellation.abort(new Error('Recording interrupted'));
+const interrupts = new Map();
+for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  const interrupt = () => {
+    if (cancellation.signal.aborted) return;
+    process.exitCode = code;
+    cancellation.abort(new Error('Recording interrupted'));
+  };
+  interrupts.set(name, interrupt);
+  process.once(name, interrupt);
 }
-process.once('SIGINT', interrupt);
 try {
   // Reserve the destination before starting Chrome or rendering the soundtrack.
   outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
@@ -277,6 +281,8 @@ try {
   browser = await puppeteer.launch({
     headless: true,
     handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
     signal: cancellation.signal,
     args: gpuArgs,
     ...(opt.chrome ? { executablePath: opt.chrome } : { channel: 'chrome' }),
@@ -466,7 +472,7 @@ try {
     throw new AggregateError([recordingFailure.error, cleanupError],
       'Recording failed and cleanup also failed', { cause: recordingFailure.error });
   } finally {
-    process.off('SIGINT', interrupt);
+    for (const [name, interrupt] of interrupts) process.off(name, interrupt);
   }
 }
 

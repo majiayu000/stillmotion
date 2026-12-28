@@ -822,3 +822,38 @@ test('Ctrl+C after encoding and before publication leaves the destination intact
   assert.deepEqual(state.published, []);
   assert.equal(state.stagingRemoved, true);
 });
+
+for (const [name, code] of [['SIGTERM', 143], ['SIGHUP', 129]]) {
+  test(name + ' stops a pending encoder after the last screenshot', async () => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const { state, finished } = record(undefined, {
+      endInput(ff) { entered.resolve(); release.promise.then(() => ff.emit('close', 0)); },
+    });
+    await entered.promise;
+    try {
+      state.process.emit(name);
+      await Promise.race([finished, new Promise((_, reject) =>
+        setImmediate(() => reject(new Error(name + ' did not stop the encoder wait'))))]);
+      assert.equal(state.launchOptions['handle' + name], false);
+      assert.equal(state.process.exitCode, code);
+      assert.deepEqual(state.published, []);
+      assert.equal(state.stagingRemoved, true);
+      assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+      for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) assert.equal(state.process.listenerCount(signal), 0);
+    } finally {
+      release.resolve();
+      await finished.catch(() => {});
+    }
+  });
+
+  test(name + ' before rename preserves the existing recording', async () => {
+    const { state, finished } = record(undefined, {
+      inspectStaging() { state.process.emit(name); },
+    });
+    await finished;
+    assert.deepEqual(state.published, []);
+    assert.equal(state.process.exitCode, code);
+    assert.equal(state.stagingRemoved, true);
+  });
+}
