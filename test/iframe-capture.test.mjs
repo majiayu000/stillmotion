@@ -39,3 +39,37 @@ for (const localName of ['iframe', 'object']) {
     checkEmbeddedDocument(localName);
   });
 }
+
+for (const targetKind of ['parent', 'sibling']) {
+  for (const type of ['scroll', 'view']) {
+    test(`capture leaves ${type} progress created by another frame alone in a ${targetKind} target`, () => {
+      class PageScrollTimeline {}
+      class CreatorScrollTimeline {}
+      class CreatorViewTimeline extends CreatorScrollTimeline {}
+      class TargetScrollTimeline {}
+      const progress = {
+        timeline: type === 'scroll' ? new CreatorScrollTimeline() : new CreatorViewTimeline(),
+        pause() { assert.fail('must not pause an authored progress timeline'); },
+        set currentTime(_) { assert.fail('must not write milliseconds to a progress timeline'); },
+      };
+      const doc = ScrollTimeline => ({
+        defaultView: { ScrollTimeline }, timeline: {}, querySelectorAll: () => [], getAnimations: () => [],
+      });
+      const document = doc(PageScrollTimeline);
+      const creator = doc(CreatorScrollTimeline);
+      const sibling = doc(TargetScrollTimeline);
+      document.documentElement = { classList: { add() {} } };
+      // A null contentDocument models a cross-origin or unloaded frame.
+      document.querySelectorAll = () => [creator, sibling, null, doc(undefined)]
+        .map(contentDocument => ({ localName: 'iframe', contentDocument }));
+      const target = targetKind === 'parent' ? document : sibling;
+      const timed = { timeline: target.timeline, playState: 'running', currentTime: 0,
+        pause() { this.playState = 'paused'; } };
+      target.getAnimations = () => [progress, timed];
+      const page = loadScripts(['capture.js'], { document, ScrollTimeline: PageScrollTimeline, location: { search: '?capture=1' } });
+      page.Stillmotion.installCapture({ duration: 1000, update() {} });
+      page.capture.renderAt(250);
+      assert.equal(timed.currentTime, 250);
+    });
+  }
+}

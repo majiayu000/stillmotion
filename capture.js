@@ -14,6 +14,7 @@
     let hasPausedSvg = false;
 
     let roots = [];
+    let scrollTypes = [];
     function* animations(existingOnly) {
       if (!existingOnly) {
         // Each shadow root and frame document has its own animation list.
@@ -30,14 +31,15 @@
             }
           }
         }
+        scrollTypes = [...new Set(roots.map(({ Scroll }) => Scroll).filter(Scroll => typeof Scroll === 'function'))];
       }
-      for (const { root, Scroll } of roots) {
+      for (const { root } of roots) {
+        const defaultTimeline = (root.ownerDocument ?? root).timeline;
         for (const animation of root.getAnimations()) {
           // Scroll and view timelines use layout progress, not milliseconds.
-          // Their constructors can belong to the frame rather than our window.
+          // Their constructors can belong to any accessible frame, independently of the animation's target.
           const timeline = animation.timeline;
-          if ((Scroll && timeline instanceof Scroll) ||
-              (Scroll !== window.ScrollTimeline && window.ScrollTimeline && timeline instanceof window.ScrollTimeline)) continue;
+          if (timeline && timeline !== defaultTimeline && scrollTypes.some(Scroll => timeline instanceof Scroll)) continue;
           yield animation;
         }
       }
