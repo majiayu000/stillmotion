@@ -150,7 +150,7 @@ stillmotion --page <file.html> [options]
   --chrome <path>   Chrome/Chromium executable (default: installed Google Chrome)
 ```
 
-The recorder publishes one file atomically. Cancel an export before publication with Ctrl+C, SIGTERM, or SIGHUP: the previous output stays in place and the recorder cleans up its temporary files. Use a single-file video format such as MP4. Still-image sequences, metadata-only output (`.ffmeta`), and segmented HLS (`.m3u8`) or DASH (`.mpd`) exports are not supported.
+The recorder publishes one file atomically. Cancel an export before publication with Ctrl+C, SIGTERM, or SIGHUP: the previous output stays in place and the recorder cleans up its temporary files. Use a single-file video format compatible with H.264, such as MP4 or MKV. WebM is not supported by the recorder’s fixed video codec. Still-image sequences, metadata-only output (`.ffmeta`), and segmented HLS (`.m3u8`) or DASH (`.mpd`) exports are not supported.
 
 Pages are served from a throwaway local HTTP server on a random port (ES modules cannot load from `file://`). Make sure `--root` contains every file the page references. The server supports single byte-range GET requests, so media and binary asset loaders can seek without downloading the entire file. Multipart ranges are served as full files.
 

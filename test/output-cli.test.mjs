@@ -142,3 +142,22 @@ test('CLI resolves intermediate output parents through the filesystem on POSIX',
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test('CLI diagnoses incompatible WebM output before checking the page', () => {
+  const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  for (const [output, expected] of [
+    ['clip.webm', "stillmotion: --out cannot use WebM with the recorder's H.264 video codec; use an MP4 or MKV filename"],
+    ['clip.WEBM', "stillmotion: --out cannot use WebM with the recorder's H.264 video codec; use an MP4 or MKV filename"],
+    ['clip.mp4', 'stillmotion: --page must name an existing file'],
+    ['clip.mkv', 'stillmotion: --page must name an existing file'],
+    ['clip.mov', 'stillmotion: --page must name an existing file'],
+    ['clip', 'stillmotion: --page must name an existing file'],
+  ]) {
+    const result = spawnSync(process.execPath, [cli, '--page', 'absent-webm-preflight-fixture.html', '--root', '.', '--out', output],
+      { cwd: root, encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1, output);
+    assert.equal(result.stderr.trim(), expected, output);
+  }
+});
