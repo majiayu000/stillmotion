@@ -435,6 +435,22 @@ test('recorder derives an even height compatible with the MP4 encoder', async ()
   }
 });
 
+test('frame planning preserves half-frame boundaries in both input units', async () => {
+  for (const [duration, seconds, fps, expected] of [
+    [10000, 3.2532532532532534, 29.97, 98],
+    [10000, 3.253253253253253, 29.97, 97],
+    [10000, 2.4512, 78.125, 192],
+    [10000, 2.4511999999999996, 78.125, 191],
+    [2451.2, undefined, 78.125, 192],
+    [2451.1999999999994, undefined, 78.125, 191],
+  ]) {
+    const { state, finished } = record(undefined, { duration, seconds, fps });
+    await finished;
+    assert.equal(state.screenshots, expected);
+    assert.equal(state.frames.at(-1), (expected - 1) * 1000 / fps);
+  }
+});
+
 test('encoder cutoff does not round a selected final frame out of the movie', async () => {
   for (const [seconds, fps, count, expected] of [
     [0.0833334, 30, 3, '0.083334'],
