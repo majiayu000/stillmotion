@@ -48,6 +48,9 @@
       throw new TypeError('Cues must be an iterable or an array-like list');
     }
     return Array.from(cues, (c, index) => {
+      // Sparse lists and missing items otherwise throw a generic property-read
+      // error without identifying the cue that needs correction.
+      if (c == null) throw new TypeError(`Cue ${index + 1}: cue is missing`);
       // Schedule with the values validated at this yield. Later iterator steps
       // or voice callbacks can change the source cue before its turn.
       const start = c.t;
