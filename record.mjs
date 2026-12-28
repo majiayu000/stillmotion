@@ -304,8 +304,6 @@ try {
   // HTTP error statuses resolve normally in Puppeteer. An error document
   // cannot tell us whether the authored page installed the capture hook.
   if (response && !response.ok()) throw new Error(`Could not load recording page: HTTP ${response.status()}`);
-  await watchPage(page.evaluate(prepareFrame));
-  if (pageErrors.length) throw pageErrors[0];
   const captureReady = () => typeof window.capture?.renderAt === 'function';
   const hasCapture = await watchPage(page.evaluate(captureReady));
   if (pageErrors.length) throw pageErrors[0];
@@ -319,6 +317,9 @@ try {
     await watchPage(ready.then(handle => handle.dispose()));
   }
 
+  // A slow startup font must not postpone the missing-hook deadline.
+  await watchPage(page.evaluate(prepareFrame));
+  if (pageErrors.length) throw pageErrors[0];
   const totalMs = await watchPage(page.evaluate(() => window.capture.duration));
   if (pageErrors.length) throw pageErrors[0];
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
