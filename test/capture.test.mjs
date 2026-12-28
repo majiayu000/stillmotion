@@ -359,7 +359,7 @@ test('a non-SMIL element cannot partially enable capture mode', () => {
   const install = svg => page.sandbox.Stillmotion.installCapture({ duration: 500, update() {}, svg });
 
   const incomplete = { pauseAnimations() { assert.fail('must not pause an invalid SVG clock'); } };
-  for (const wrongElement of [{}, incomplete, { setCurrentTime() {} }]) {
+  for (const wrongElement of [false, 0, '', NaN, {}, incomplete, { setCurrentTime() {} }]) {
     assert.throws(() => install(wrongElement), { name: 'TypeError' });
     assert.equal(page.classes.has('capture'), false);
     assert.equal(anim.paused, false);
@@ -374,6 +374,7 @@ test('a non-SMIL element cannot partially enable capture mode', () => {
   const added = page.anim();
   page.animations.push(added);
   assert.throws(() => install({}), /capture\.svg/);
+  assert.throws(() => install(''), /capture\.svg/);
   assert.equal(page.sandbox.capture, previous);
   assert.equal(added.paused, false);
 });

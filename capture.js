@@ -161,7 +161,7 @@
     if (!Number.isFinite(duration) || duration <= 0) throw new TypeError('capture.duration must be a positive finite number of milliseconds');
 
     // Validate the supplied clock before adding capture styles or freezing animations.
-    if (svg && (typeof svg.pauseAnimations !== 'function' || typeof svg.setCurrentTime !== 'function')) {
+    if (svg != null && (typeof svg.pauseAnimations !== 'function' || typeof svg.setCurrentTime !== 'function')) {
       throw new TypeError('capture.svg must provide pauseAnimations() and setCurrentTime()');
     }
     const seek = createSeek();
