@@ -56,7 +56,7 @@
       return rate < 0 ? written === 0 && a.currentTime === end : written === end && a.currentTime === 0;
     }
 
-    function seekAnimations(t, existingOnly = false) {
+    function seekAnimations(t, existingOnly = false, atInstall = false) {
       // cancel() makes an animation idle and removes it from getAnimations().
       // Observe the previous pass before discovering new animations, so replay
       // after an observed cancellation starts a new virtual clock.
@@ -89,8 +89,13 @@
           // A finite animation playing backwards starts at its effect end.
           // An infinite effect has no end to rewind to. When already running
           // backwards, advance from its playhead instead of pinning it at zero.
+          // A newly created animation may already have been finished in update().
+          // Keep its finite endpoint; installation still starts a fresh clock.
+          const finishedInFrame = !atInstall && a.playState === 'finished' &&
+            Number.isFinite(end) && rate !== 0 && a.currentTime === (rate < 0 ? 0 : end);
           const usePlayhead = rate === 0 || (rate < 0 && end === Infinity);
-          const position = usePlayhead && (!recorderPaused.has(a) || a.playState === 'running') ? (a.currentTime ?? 0)
+          const position = finishedInFrame ? a.currentTime
+            : usePlayhead && (!recorderPaused.has(a) || a.playState === 'running') ? (a.currentTime ?? 0)
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
@@ -144,8 +149,8 @@
         // Freeze them now, then discover any later arrivals when work settles.
         seekAnimations(t);
       },
-      afterUpdate(svg, t) {
-        seekAnimations(t);
+      afterUpdate(svg, t, atInstall = false) {
+        seekAnimations(t, false, atInstall);
         if (svg) {
           svg.pauseAnimations();
           svg.setCurrentTime(t / 1000);
@@ -171,7 +176,7 @@
     // Freeze those already present now, before they disappear from getAnimations().
     if (isCapture) {
       document.documentElement.classList.add('capture');
-      seek.afterUpdate(svg, 0);
+      seek.afterUpdate(svg, 0, true);
     }
     window.capture = {
       duration,
