@@ -44,12 +44,10 @@
     // Array.from treats a plain object with no length as an empty list.
     // Check the shape without reading iterator/length getters a second time.
     const list = Object(cues);
-    if (typeof cues === 'function') {
+    if (typeof cues === 'function' || !('length' in list)) {
       const iterator = list[Symbol.iterator];
       if (typeof iterator !== 'function') throw new TypeError('Cues must be an iterable or an array-like list');
       cues = { [Symbol.iterator]: () => Reflect.apply(iterator, list, []) };
-    } else if (!(Symbol.iterator in list) && !('length' in list)) {
-      throw new TypeError('Cues must be an iterable or an array-like list');
     }
     return Array.from(cues, (c, index) => {
       // Sparse lists and missing items otherwise throw a generic property-read

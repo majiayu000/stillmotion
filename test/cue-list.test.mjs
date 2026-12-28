@@ -78,3 +78,26 @@ test('a callable cue iterable resolves its iterator once with the original recei
   assert.equal(reads, 1);
   assert.equal(calls, 1);
 });
+
+test('a disabled iterator needs an array-like fallback before replacing a live bus', () => {
+  const { audio } = loadScripts(['audio.js'], {
+    AudioContext: class extends FakeAudioContext { resume() {} },
+    setTimeout() {},
+  }).Stillmotion;
+  let calls = 0;
+  const voices = { mark() { calls++; } };
+  const player = new audio.LivePlayer(voices);
+  player.toggle([cue]);
+  const playing = player.bus;
+  for (const disabled of [null, undefined]) {
+    let reads = 0;
+    const malformed = { get [Symbol.iterator]() { reads++; return disabled; } };
+    assert.throws(() => player.play(malformed), /Cues must be an iterable or an array-like list/);
+    assert.equal(reads, 1);
+    assert.equal(player.bus, playing);
+    assert.equal(player.on, true);
+    const arrayLike = { 0: cue, length: 1, [Symbol.iterator]: disabled };
+    audio.schedule(playing, 0, arrayLike, voices);
+  }
+  assert.equal(calls, 3);
+});
