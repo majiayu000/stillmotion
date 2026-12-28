@@ -58,6 +58,20 @@ test('CLI accepts pages under a root alias and rejects symlinks leading outside 
       const escaping = run(root, 'alias/external-dir/outside.html');
       assert.equal(escaping.stderr.trim(), `stillmotion: --page must be inside --root (${path.join(dir, root)})`);
     }
+    // A shortcut may point directly into the served tree, below the root.
+    mkdirSync(path.join(dir, 'site', 'slides'));
+    symlinkSync('site/slides', path.join(dir, 'slide-shortcut'), 'dir');
+    symlinkSync('../inside.html', path.join(dir, 'site', 'slides', 'entry.html'));
+    symlinkSync('../../site-other/outside.html', path.join(dir, 'site', 'slides', 'outside.html'));
+    for (const root of ['site', 'alias']) {
+      const page = run(root, 'slide-shortcut/entry.html');
+      assert.equal(page.error, undefined);
+      assert.equal(page.status, 1);
+      assert.match(page.stderr, /Browser was not found|executablePath/);
+      const outside = run(root, 'slide-shortcut/outside.html');
+      assert.equal(outside.status, 1);
+      assert.equal(outside.stderr.trim(), `stillmotion: --page must be inside --root (${path.join(dir, root)})`);
+    }
     const outside = run('alias', 'site/external.html');
     assert.equal(outside.error, undefined);
     assert.equal(outside.status, 1);
