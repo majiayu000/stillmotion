@@ -41,3 +41,40 @@ test('empty, iterable, and array-like cue lists remain supported', () => {
   assert.equal(calls, 3);
   assert.equal(reads, 1);
 });
+
+test('a cue factory cannot silently clear playback or start an offline render', async () => {
+  let built = 0, contexts = 0, calls = 0;
+  const { audio } = loadScripts(['audio.js'], {
+    AudioContext: class extends FakeAudioContext { resume() {} },
+    OfflineAudioContext: class {
+      constructor() { contexts++; throw new Error('unexpected offline context'); }
+    },
+    setTimeout() {},
+  }).Stillmotion;
+  const voices = { mark() { calls++; } };
+  const makeCues = () => { built++; return [cue]; };
+  const expected = /Cues must be an iterable or an array-like list/;
+  const player = new audio.LivePlayer(voices);
+  player.toggle([cue]);
+  const bus = player.bus;
+  assert.throws(() => player.play(makeCues), expected);
+  assert.equal(player.bus, bus);
+  assert.equal(player.on, true);
+  assert.throws(() => audio.schedule(bus, 0, makeCues, voices), expected);
+  await assert.rejects(audio.renderWavBase64(1, [{ base: 0, cues: makeCues }], voices), expected);
+  assert.equal(contexts, 0);
+  assert.equal(built, 0);
+  assert.equal(calls, 1);
+});
+
+test('a callable cue iterable resolves its iterator once with the original receiver', () => {
+  const list = () => { throw new Error('not a cue builder call'); };
+  let reads = 0, calls = 0;
+  Object.defineProperty(list, Symbol.iterator, { get() {
+    reads++;
+    return function* () { assert.equal(this, list); yield cue; };
+  } });
+  audio.schedule(new FakeAudioContext().createGain(), 0, list, { mark() { calls++; } });
+  assert.equal(reads, 1);
+  assert.equal(calls, 1);
+});
