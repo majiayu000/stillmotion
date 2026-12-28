@@ -123,9 +123,6 @@
         // must start there, not outside the effect after a long virtual frame.
         const position = clock.rate < 0 ? Math.max(0, elapsedPosition)
           : clock.rate > 0 && Number.isFinite(end) ? Math.min(end, elapsedPosition) : elapsedPosition;
-        // Re-anchor only when the author changes speed. The elapsed interval
-        // used the old rate, and a second seek at this timestamp must not jump.
-        if (clock.rate !== rate) Object.assign(clock, { frame: t, position, rate });
         // Avoid repeating the pause operation when the animation is already paused.
         // Authored updates can resume it, so inspect its current state on each seek.
         if (a.playState !== 'paused') {
@@ -134,6 +131,10 @@
         }
         a.currentTime = position;
         clock.written = a.currentTime; // Compare browser readback, not an unrounded double.
+        // Completing a pending pause by setting currentTime can commit a pending
+        // playback rate from reverse() or updatePlaybackRate(). Anchor it now.
+        const settledRate = a.playbackRate ?? 1;
+        if (clock.rate !== settledRate) Object.assign(clock, { frame: t, position, rate: settledRate });
         clock.heldEnd = clock.rate > 0 && Number.isFinite(end) && position === end ? end : undefined;
         if (!existingOnly) lastSeek.add(a);
         hasPausedAnimations = true;
