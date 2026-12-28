@@ -200,9 +200,9 @@ if (outsideRoot(relPage)) {
   relPage = path.relative(canonicalRoot, pagePath);
 }
 if (outsideRoot(relPage)) {
-  // The page may use another name for the served root. Match a directory
-  // ancestor, not the final page target: in-root links are part of its URL
-  // and determine where the browser looks for relative assets.
+  // Match the first authored directory that resolves into the served tree.
+  // Keep the remaining URL spelling: later links, including the entry page,
+  // determine where the browser looks for relative assets.
   let dir = path.parse(pagePath).root;
   for (const part of path.relative(dir, path.dirname(pagePath)).split(path.sep)) {
     dir = path.join(dir, part);
@@ -210,8 +210,9 @@ if (outsideRoot(relPage)) {
       if (!['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES'].includes(error.code)) throw error;
     });
     if (!physical) break;
-    if (physical === canonicalRoot) {
-      relPage = path.relative(dir, pagePath);
+    const prefix = path.relative(canonicalRoot, physical);
+    if (!outsideRoot(prefix)) {
+      relPage = path.join(prefix, path.relative(dir, pagePath));
       break;
     }
   }
