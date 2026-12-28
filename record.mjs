@@ -291,6 +291,7 @@ try {
   const page = await browser.newPage();
   cancellation.signal.throwIfAborted();
   const pageErrors = [];
+  let progressOpen = true;
   // A failed page can leave its update, fonts or soundtrack promise pending.
   // Watch whole phases, not individual frames: a race per frame would retain
   // one more reaction on this promise until the recording ends.
@@ -305,6 +306,15 @@ try {
     page.on('dialog', dialog => fail(new Error(`Cannot record a page with an open JavaScript ${dialog.type()} dialog`)));
     page.on('pageerror', fail); // Uncaught exception in page JavaScript.
     page.on('error', fail); // Chromium's renderer crashed.
+    // Progress is optional: a log consumer can close its pipe before the export ends.
+    // A buffered stdout write can still emit an error after the last frame.
+    process.stdout.on('error', error => {
+      progressOpen = false;
+      if (error.code !== 'EPIPE') {
+        process.exitCode ||= 1;
+        fail(error);
+      }
+    });
   });
   const watchPage = operation => Promise.race([operation, pageFailed]);
   await watchPage(page.setViewport({ width, height, deviceScaleFactor: 1 }));
@@ -435,7 +445,7 @@ try {
       }
       // Report the first frame at or after each timeline second, also at fractional rates.
       const progressSecond = Math.floor(f / fps);
-      if (progressSecond > previousProgressSecond) {
+      if (progressOpen && progressSecond > previousProgressSecond) {
         previousProgressSecond = progressSecond;
         process.stdout.write(`\r${f}/${frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)}s elapsed`);
       }
@@ -458,7 +468,7 @@ try {
   if (pageErrors.length) throw pageErrors[0];
   cancellation.signal.throwIfAborted();
   await rename(pending, out);
-  console.log(`\nWrote ${out}`);
+  if (progressOpen) console.log(`\nWrote ${out}`);
 } catch (error) {
   if (!cancellation.signal.aborted) {
     recordingFailure = { error };

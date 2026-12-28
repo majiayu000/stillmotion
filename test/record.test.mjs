@@ -62,7 +62,8 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
       return screenshotPage ? screenshotPage(state.screenshots) : Buffer.from('synthetic PNG');
     },
   };
-  state.process = Object.assign(new EventEmitter(), { platform: 'linux', stdout: { write: value => state.progress.push(value) } });
+  const stdout = Object.assign(new EventEmitter(), { write: value => state.progress.push(value) });
+  state.process = Object.assign(new EventEmitter(), { platform: 'linux', stdout });
   Object.assign(sandbox, {
     AbortController, Buffer, once, path,
     console: { log() {} },
@@ -223,6 +224,46 @@ test('a startup page error ends the hook wait without hiding the cause', async (
   await assert.rejects(finished, actual => actual === error);
   assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
   assert.deepEqual(state.published, []);
+});
+
+test('a closed progress pipe does not interrupt the file export', async () => {
+  const { state, finished } = record(undefined, { duration: 2500, fps: 1 });
+  let writes = 0;
+  state.process.stdout.write = () => {
+    writes++;
+    state.process.stdout.emit('error', Object.assign(new Error('reader closed'), { code: 'EPIPE' }));
+    return false;
+  };
+  await finished;
+  assert.equal(writes, 1);
+  assert.equal(state.screenshots, 3);
+  assert.equal(state.published.length, 1);
+  assert.equal(state.stagingRemoved, true);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
+test('a non-pipe progress error remains a recording failure', async () => {
+  const failure = Object.assign(new Error('log volume full'), { code: 'ENOSPC' });
+  const { state, finished } = record();
+  state.process.stdout.write = () => {
+    state.process.stdout.emit('error', failure);
+    return false;
+  };
+  await assert.rejects(finished, error => error === failure);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
+test('a broken encoder input still fails the recording', async () => {
+  const failure = Object.assign(new Error('encoder closed'), { code: 'EPIPE' });
+  const { state, finished } = record(undefined, {
+    writeFrame(ff) { ff.stdin.emit('error', failure); return false; },
+  });
+  await assert.rejects(finished, error => error === failure);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
 });
 
 test('recorder exports frames without a soundtrack when audio is omitted', async () => {
