@@ -169,9 +169,10 @@ if (existingOutput && !existingOutput.isFile() && !existingOutput.isSymbolicLink
   process.exit(1);
 }
 const extension = path.extname(out).toLowerCase();
-// WebM rejects H.264 even when the recording has no soundtrack.
-if (extension === '.webm') {
-  console.error("stillmotion: --out cannot use WebM with the recorder's H.264 video codec; use an MP4 or MKV filename");
+// These containers reject H.264 even when the recording has no soundtrack.
+const incompatibleFormat = { '.webm': 'WebM', '.gif': 'GIF', '.apng': 'APNG', '.webp': 'WebP' }[extension];
+if (incompatibleFormat) {
+  console.error(`stillmotion: --out cannot use ${incompatibleFormat} with the recorder's H.264 video codec; use an MP4 or MKV filename`);
   process.exit(1);
 }
 // FFmpeg's metadata muxer can succeed without video, and image2 can write a
