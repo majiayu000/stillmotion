@@ -94,7 +94,11 @@
           const finishedInFrame = !atInstall && a.playState === 'finished' &&
             Number.isFinite(end) && rate !== 0 && a.currentTime === (rate < 0 ? 0 : end);
           const usePlayhead = rate === 0 || (rate < 0 && end === Infinity);
-          const position = finishedInFrame ? a.currentTime
+          // A pending play with no start time exposes a held position rather
+          // than elapsed wall time. Keep an explicit seek on a new animation.
+          const pendingPose = !atInstall && a.playState === 'running' && a.pending && a.startTime === null &&
+            Number.isFinite(end) && Number.isFinite(a.currentTime) && a.currentTime > 0 && a.currentTime < end;
+          const position = finishedInFrame || pendingPose ? a.currentTime
             : usePlayhead && (!recorderPaused.has(a) || a.playState === 'running') ? (a.currentTime ?? 0)
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
