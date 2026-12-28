@@ -97,7 +97,8 @@
           // A pending play with no start time exposes a held position rather
           // than elapsed wall time. Keep an explicit seek on a new animation.
           const pendingPose = !atInstall && a.playState === 'running' && a.pending && a.startTime === null &&
-            Number.isFinite(end) && Number.isFinite(a.currentTime) && a.currentTime > 0 && a.currentTime < end;
+            (Number.isFinite(end) || (end === Infinity && rate > 0)) &&
+            Number.isFinite(a.currentTime) && a.currentTime > 0 && a.currentTime < end;
           const position = finishedInFrame || pendingPose ? a.currentTime
             : usePlayhead && (!recorderPaused.has(a) || a.playState === 'running') ? (a.currentTime ?? 0)
             : rate < 0 && Number.isFinite(end) ? end : 0;

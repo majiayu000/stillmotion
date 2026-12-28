@@ -43,7 +43,7 @@ test('elapsed wall time on an already started timeline is not an authored seek',
   assert.equal(render(200), 200);
 });
 
-function newAnimationScene(rate, timing, { atInstall = false, seek = true, pending = true, startTime = null } = {}) {
+function newAnimationScene(rate, timing, { atInstall = false, seek = true, pending = true, startTime = null, endTime = 2000 } = {}) {
   const active = [];
   const document = {
     documentElement: { classList: { add() {} } }, querySelectorAll: () => [],
@@ -54,7 +54,7 @@ function newAnimationScene(rate, timing, { atInstall = false, seek = true, pendi
   const add = () => {
     const animation = {
       currentTime: endpoint, playbackRate: rate, playState: 'running', pending, startTime,
-      effect: { getComputedTiming: () => ({ endTime: 2000 }) },
+      effect: { getComputedTiming: () => ({ endTime }) },
       pause() { this.playState = 'paused'; this.pending = false; this.startTime = null; },
     };
     if (seek) animation.currentTime = 700;
@@ -98,4 +98,36 @@ for (const rate of [1, -1]) {
       }
     });
   }
+}
+
+for (const timing of ['sync', 'before-await', 'after-await']) {
+  test('a new forward infinite loop keeps its pending seek (' + timing + ')', async () => {
+    const render = newAnimationScene(1, timing, { endTime: Infinity });
+    assert.equal(await render(0), undefined);
+    assert.equal(await render(300), 700);
+    assert.equal(await render(400), 800);
+    for (const options of [
+      { seek: false }, { pending: false, startTime: 10 }, { pending: true, startTime: 10 },
+    ]) {
+      const control = newAnimationScene(1, timing, { endTime: Infinity, ...options });
+      assert.equal(await control(300), 0);
+      assert.equal(await control(400), 100);
+    }
+    const installed = newAnimationScene(1, timing, { endTime: Infinity, atInstall: true });
+    assert.equal(await installed(0), 0);
+    assert.equal(await installed(300), 300);
+  });
+
+  test('nonfinite effect boundaries keep existing capture behavior (' + timing + ')', async () => {
+    for (const endTime of [NaN, -Infinity]) {
+      const render = newAnimationScene(1, timing, { endTime });
+      assert.equal(await render(300), 0);
+      assert.equal(await render(400), 100);
+    }
+    for (const rate of [-1, 0]) {
+      const render = newAnimationScene(rate, timing, { endTime: Infinity });
+      assert.equal(await render(300), 700);
+      assert.equal(await render(400), 700 + 100 * rate);
+    }
+  });
 }
