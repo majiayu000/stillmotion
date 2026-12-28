@@ -89,3 +89,62 @@ test('a seek in the same update as an effect extension keeps its authored positi
   render(600);
   assert.equal(animation.currentTime, 450);
 });
+
+function pendingRateScene(rate, changeRate, timing) {
+  const animation = {
+    playbackRate: rate, playState: 'running', pending: false, startTime: 0,
+    _time: 0, _pendingPause: false, _pendingRate: undefined,
+    effect: { getComputedTiming: () => ({ endTime: 1000 }) },
+    get currentTime() { return this._time; },
+    set currentTime(value) {
+      this._time = value;
+      // WAAPI completes a pending pause synchronously on a currentTime seek,
+      // applying any pending playback rate and clearing the pending tasks.
+      if (!this._pendingPause) return;
+      if (this._pendingRate !== undefined) this.playbackRate = this._pendingRate;
+      this._pendingRate = undefined;
+      this._pendingPause = false;
+      this.pending = false;
+      this.startTime = null;
+    },
+    play() { this.playState = 'running'; this.pending = true; },
+    reverse() { this._pendingRate = -this.playbackRate; this.play(); },
+    updatePlaybackRate(value) {
+      if (this.pending) this._pendingRate = value;
+      else this.playbackRate = value;
+    },
+    pause() { this.playState = 'paused'; this.pending = true; this._pendingPause = true; },
+  };
+  const document = {
+    getAnimations: () => [animation], querySelectorAll: () => [],
+    documentElement: { classList: { add() {} } },
+  };
+  const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+  page.Stillmotion.installCapture({ duration: 1000, update(t) {
+    if (t !== 400) return;
+    if (timing === 'after-await') return Promise.resolve().then(() => changeRate(animation));
+    changeRate(animation);
+    if (timing === 'before-await') return Promise.resolve();
+  } });
+  return { animation, render: t => page.capture.renderAt(t) };
+}
+
+for (const rate of [1, -1]) {
+  for (const timing of ['sync', 'before-await', 'after-await']) {
+    for (const [name, changeRate, nextRate] of [
+      ['reverse', a => a.reverse(), -rate],
+      ['updatePlaybackRate', a => { a.play(); a.updatePlaybackRate(2 * rate); }, 2 * rate],
+    ]) {
+      test(name + ' applies the pending rate to the next frame (rate ' + rate + ', ' + timing + ')', async () => {
+        const { animation, render } = pendingRateScene(rate, changeRate, timing);
+        const origin = rate > 0 ? 0 : 1000;
+        for (const t of [0, 400, 500, 600]) {
+          await render(t);
+          const pose = t <= 400 ? origin + t * rate : origin + 400 * rate + (t - 400) * nextRate;
+          assert.equal(animation.currentTime, pose, 'frame ' + t);
+          assert.equal(animation.playbackRate, t < 400 ? rate : nextRate, 'rate at frame ' + t);
+        }
+      });
+    }
+  }
+}
