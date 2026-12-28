@@ -27,7 +27,7 @@ test('WAV export skips the binary-string conversion when direct base64 is availa
     assert.equal(direct.encode(buffer), legacy.encode(buffer));
   }
   assert.deepEqual(direct.calls, { direct: 4, binary: 0 });
-  assert.deepEqual(legacy.calls, { direct: 0, binary: 4 });
+  assert.deepEqual(legacy.calls, { direct: 0, binary: 5 });
 });
 
 test('older browsers still encode both channels and preserve standard base64 padding', () => {
@@ -106,5 +106,26 @@ test('WAV rejects rates that cannot fit its whole-Hz stereo PCM fields', async (
   for (const sampleRate of [0.25, 0x40000000]) {
     assert.throws(() => audio.encodeWav({ sampleRate, length: 1, numberOfChannels: 1, getChannelData: () => [0] }), /cannot be represented/);
     await assert.rejects(audio.renderWavBase64(0.001, [], {}, sampleRate), /cannot be represented/);
+  }
+});
+
+test('legacy WAV encoding bounds each binary input while preserving full base64 bytes', () => {
+  class Bytes extends Uint8Array {}
+  Bytes.prototype.toBase64 = undefined;
+  const inputs = [];
+  const { audio } = loadScripts(['audio.js'], {
+    Uint8Array: Bytes,
+    btoa(bin) { inputs.push(bin.length); return btoa(bin); },
+  }).Stillmotion;
+  // Exercise each final padding width and both sides of multiple chunk boundaries.
+  for (const length of [8180, 8181, 8182, 16372, 16373, 16374, 262144]) {
+    inputs.length = 0;
+    const samples = Float32Array.from({ length }, (_, i) => (i % 5 - 2) / 2);
+    const buffer = { sampleRate: 48000, length, numberOfChannels: 1, getChannelData: () => samples };
+    const expected = encoder(true).encode(buffer);
+    assert.equal(audio.encodeWav(buffer), expected);
+    assert.equal(inputs.reduce((a, b) => a + b, 0), 44 + length * 4);
+    assert.ok(inputs.every(n => n <= 32766), 'binary chunks should be bounded, including long WAV exports');
+    assert.ok(inputs.slice(0, -1).every(n => n % 3 === 0), 'only the final chunk may need base64 padding');
   }
 });

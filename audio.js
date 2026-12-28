@@ -203,9 +203,15 @@
     const bytes = new Uint8Array(data.buffer);
     // Avoid a second, full-length binary string on browsers with direct encoding.
     if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
-    let bin = '';
-    for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
-    return btoa(bin);
+    // Each non-final chunk must contain a multiple of three bytes so that
+    // independently encoded chunks concatenate without interior padding.
+    // Never materialize a full-length binary string on older browsers.
+    const chunkSize = 0x7ffe;
+    let encoded = '';
+    for (let k = 0; k < bytes.length; k += chunkSize) {
+      encoded += btoa(String.fromCharCode(...bytes.subarray(k, k + chunkSize)));
+    }
+    return encoded;
   }
 
   // tracks: [{ base: start second, cues }] — rendered offline in one pass
