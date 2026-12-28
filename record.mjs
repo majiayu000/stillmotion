@@ -261,7 +261,7 @@ async function prepareFrame(t) {
 }
 
 const { server, origin } = await startStaticServer(root);
-let browser, tmp, outputDir, abortEncoder;
+let browser, tmp, outputDir, abortEncoder, recordingFailure;
 // Keep ownership of Ctrl+C: Puppeteer's default handler exits the process
 // immediately, bypassing our encoder and temporary-directory cleanup.
 const cancellation = new AbortController();
@@ -453,10 +453,17 @@ try {
   await rename(pending, out);
   console.log(`\nWrote ${out}`);
 } catch (error) {
-  if (!cancellation.signal.aborted) throw error;
+  if (!cancellation.signal.aborted) {
+    recordingFailure = { error };
+    throw error;
+  }
 } finally {
   try {
     await cleanup();
+  } catch (cleanupError) {
+    if (!recordingFailure) throw cleanupError;
+    throw new AggregateError([recordingFailure.error, cleanupError],
+      'Recording failed and cleanup also failed', { cause: recordingFailure.error });
   } finally {
     process.off('SIGINT', interrupt);
   }
