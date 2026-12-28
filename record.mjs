@@ -4,7 +4,7 @@
 // The page must load capture.js and call Stillmotion.installCapture (see README).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { lstat, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, open, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -247,6 +247,18 @@ if (outsideRoot(path.relative(canonicalRoot, canonicalPage))) {
   console.error(`stillmotion: --page must be inside --root (${root})`);
   process.exit(1);
 }
+
+// A regular file can exist inside the root but still be unreadable. Diagnose
+// the entry page before starting Chrome; the HTTP server still checks each request.
+let pageFile;
+try {
+  pageFile = await open(canonicalPage, 'r');
+} catch (error) {
+  if (!['EACCES', 'EPERM'].includes(error.code)) throw error;
+  console.error('stillmotion: --page must name a readable file');
+  process.exit(1);
+}
+await pageFile.close();
 
 // GPU rendering makes WebGL pages much faster; Metal is the reliable ANGLE backend on macOS
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist'];
