@@ -143,12 +143,13 @@ test('CLI resolves intermediate output parents through the filesystem on POSIX',
     }
   });
 
-test('CLI diagnoses incompatible WebM output before checking the page', () => {
+test('CLI diagnoses incompatible containers before checking the page', () => {
   const cli = fileURLToPath(new URL('../record.mjs', import.meta.url));
   const root = fileURLToPath(new URL('../', import.meta.url));
   for (const [output, expected] of [
-    ['clip.webm', "stillmotion: --out cannot use WebM with the recorder's H.264 video codec; use an MP4 or MKV filename"],
-    ['clip.WEBM', "stillmotion: --out cannot use WebM with the recorder's H.264 video codec; use an MP4 or MKV filename"],
+    ...[['webm', 'WebM'], ['gif', 'GIF'], ['apng', 'APNG'], ['webp', 'WebP']].flatMap(([ext, format]) =>
+      [ext, ext.toUpperCase()].map(suffix => [`clip.${suffix}`,
+        `stillmotion: --out cannot use ${format} with the recorder's H.264 video codec; use an MP4 or MKV filename`])),
     ['clip.mp4', 'stillmotion: --page must name an existing file'],
     ['clip.mkv', 'stillmotion: --page must name an existing file'],
     ['clip.mov', 'stillmotion: --page must name an existing file'],
