@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './helpers.mjs';
 
-function checkEmbeddedDocument(localName) {
+function checkEmbeddedDocument(localName, atInstall) {
   class FrameScrollTimeline {}
   class PageScrollTimeline {}
   const timed = { playState: 'running', currentTime: null, pause() { this.playState = 'paused'; } };
@@ -16,28 +16,34 @@ function checkEmbeddedDocument(localName) {
     getAnimations: () => [], querySelectorAll: () => [{ shadowRoot: shadow }],
   };
   const shadow = { ownerDocument: frameDocument, getAnimations: () => [timed, scroll], querySelectorAll: () => [] };
-  const frame = { localName, contentDocument: null };
+  let embedded = atInstall ? frameDocument : null;
+  const frame = localName === 'embed' ? { localName, getSVGDocument: () => embedded }
+    : { localName, get contentDocument() { return embedded; } };
+  const unavailable = localName === 'embed' ? { localName, getSVGDocument: () => null }
+    : { localName, contentDocument: null };
   const document = {
     documentElement: { classList: { add() {} } },
-    getAnimations: () => [], querySelectorAll: () => [frame, { localName, contentDocument: null }],
+    getAnimations: () => [], querySelectorAll: () => [frame, unavailable],
   };
   const page = loadScripts(['capture.js'], { document, ScrollTimeline: PageScrollTimeline, location: { search: '?capture=1' } });
   const seen = [];
   page.Stillmotion.installCapture({ duration: 800, update(t) {
-    if (t === 100) frame.contentDocument = frameDocument;
+    if (t === 100) embedded = frameDocument;
     if (t > 100) seen.push(timed.currentTime);
   } });
   page.capture.renderAt(100);
   assert.equal(timed.playState, 'paused');
-  assert.equal(timed.currentTime, 0);
+  assert.equal(timed.currentTime, atInstall ? 100 : 0);
   page.capture.renderAt(600);
-  assert.deepEqual(seen, [500]);
+  assert.deepEqual(seen, [atInstall ? 600 : 500]);
 }
 
-for (const localName of ['iframe', 'object']) {
-  test(`capture seeks same-origin ${localName} documents and leaves their scroll timelines alone`, () => {
-    checkEmbeddedDocument(localName);
-  });
+for (const localName of ['iframe', 'object', 'embed']) {
+  for (const atInstall of [false, true]) {
+    test(`capture seeks same-origin ${localName} documents ${atInstall ? 'at install' : 'when discovered'} and leaves their scroll timelines alone`, () => {
+      checkEmbeddedDocument(localName, atInstall);
+    });
+  }
 }
 
 for (const targetKind of ['parent', 'sibling']) {

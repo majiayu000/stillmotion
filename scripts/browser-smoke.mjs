@@ -147,6 +147,19 @@ window.addEventListener('load', () => {
 });
 </script>`);
   record(objectPage, scratch, path.join(scratch, 'object.mp4'), false, { seconds: 0.3, fps: 10, frames: 3 });
+  // <embed> has no contentDocument; the SVG document is available through getSVGDocument().
+  const embedPage = path.join(scratch, 'embed.html');
+  await writeFile(embedPage, `<!doctype html><embed id="art" type="image/svg+xml" src="animated.svg">
+<script src="capture.js"></script><script>
+window.addEventListener('load', () => {
+  const animation = document.getElementById('art').getSVGDocument()?.getAnimations()[0];
+  Stillmotion.installCapture({ duration: 300, update(t) {
+    if (!animation || animation.playState !== 'paused' || animation.currentTime === null || Math.abs(animation.currentTime - t) > 0.1)
+      throw Error('Embed SVG animation did not reach virtual time ' + t);
+  } });
+});
+</script>`);
+  record(embedPage, scratch, path.join(scratch, 'embed.mp4'), false, { seconds: 0.3, fps: 10, frames: 3 });
   // The page argument can use another alias for the served root. Inside that
   // root the browser needs the authored URL, even if the HTML is itself a link.
   const site = path.join(scratch, 'site');
