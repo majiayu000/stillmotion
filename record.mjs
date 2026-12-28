@@ -271,6 +271,9 @@ function interrupt() {
 }
 process.once('SIGINT', interrupt);
 try {
+  // Reserve the destination before starting Chrome or rendering the soundtrack.
+  outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
+  cancellation.signal.throwIfAborted();
   browser = await puppeteer.launch({
     headless: true,
     handleSIGINT: false,
@@ -347,9 +350,6 @@ try {
     await writeFile(wav, Buffer.from(audioBase64, 'base64'));
   }
 
-  // Stage next to the destination so a failed frame or page error cannot
-  // replace an existing export. Preserve any suffix for ffmpeg's format detection.
-  outputDir = await mkdtemp(path.join(outputParent, '.stillmotion-'));
   cancellation.signal.throwIfAborted();
   const pending = path.join(outputDir, path.basename(out));
   // FFmpeg truncates -t to microseconds before quantizing it to frames. A

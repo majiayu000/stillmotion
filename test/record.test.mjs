@@ -114,7 +114,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   return { state, finished: vm.runInContext(`(async () => {\n${source}\n})()`, sandbox) };
 }
 
-for (const failure of ['launch', 'mkdtemp']) {
+for (const failure of ['output staging', 'launch', 'mkdtemp']) {
   test(`recorder releases initialized resources if ${failure} fails`, async () => {
     const error = new Error('synthetic startup failure');
     const closed = [];
@@ -125,6 +125,7 @@ for (const failure of ['launch', 'mkdtemp']) {
       startStaticServer: async () => ({ server: { close: () => closed.push('server') } }),
       puppeteer: {
         async launch() {
+          if (failure === 'output staging') assert.fail('Chrome started before output staging');
           if (failure === 'launch') throw error;
           return { close: async () => closed.push('browser') };
         },
@@ -136,12 +137,16 @@ for (const failure of ['launch', 'mkdtemp']) {
         isFile: () => file === path.resolve('fixture.html'),
       }),
       tmpdir: () => '/tmp',
-      mkdtemp: async () => { throw error; },
-      rm: async () => assert.fail('no workspace was created'),
+      mkdtemp: async prefix => {
+        if (path.basename(prefix) === '.stillmotion-' && failure !== 'output staging') return '/staged';
+        throw error;
+      },
+      rm: async dir => { assert.equal(dir, '/staged'); closed.push('staging'); },
     };
     const finished = vm.runInNewContext(`(async () => {\n${source}\n})()`, sandbox);
     await assert.rejects(finished, (actual) => actual === error);
-    assert.deepEqual(closed, failure === 'launch' ? ['server'] : ['browser', 'server']);
+    assert.deepEqual(closed, failure === 'output staging' ? ['server'] :
+      failure === 'launch' ? ['server', 'staging'] : ['browser', 'server', 'staging']);
   });
 }
 
