@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: Promise.resolve() },
@@ -72,7 +72,7 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
     realpath: async (file) => path.resolve(file),
-    lstat: async (file) => ({ isDirectory: () => false, isFile: () => file !== state.encoders.at(-1)?.args.at(-1) || stagedFileType === "file" }),
+    lstat: async (file) => ({ isDirectory: () => false, isFile: () => file !== state.encoders.at(-1)?.args.at(-1) || stagedFileType === "file", size: stagedSize }),
     stat: async (file) => ({
       isDirectory: () => path.resolve(file) === path.resolve('.'),
       isFile: () => file === path.resolve('fixture.html'),
@@ -615,6 +615,22 @@ for (const stagedFileType of ['directory', 'symlink', 'fifo']) {
     assert.equal(state.stagingRemoved, true);
   });
 }
+
+test('recorder rejects an empty staged file even when the encoder succeeds', async () => {
+  const { state, finished } = record(undefined, { stagedSize: 0 });
+  await assert.rejects(finished, /Encoder produced an empty recording/);
+  assert.equal(state.encoders.length, 1);
+  assert.equal(state.screenshots, 3);
+  assert.deepEqual(state.published, []);
+  assert.equal(state.stagingRemoved, true);
+  assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+});
+
+test('recorder publishes a regular nonempty staged file', async () => {
+  const { state, finished } = record(undefined, { stagedSize: 1 });
+  await finished;
+  assert.equal(state.published.length, 1);
+});
 
 const pendingPhases = ['soundtrack', 'frame preparation', 'screenshot', 'encoder drain', 'encoder exit'];
 for (const [phase, event] of pendingPhases.flatMap(phase => ['pageerror', 'error'].map(event => [phase, event]))) {
