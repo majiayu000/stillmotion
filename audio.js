@@ -79,6 +79,18 @@
     scheduleResolved(out, base, resolveCues(cues, voices), voices, from);
   }
 
+  function sustainedCue(cue, start, duration) {
+    const entries = [];
+    // Copy custom data with its normal spread behavior, but never reread timing getters.
+    for (const key of Reflect.ownKeys(Object(cue))) {
+      if (Object.prototype.propertyIsEnumerable.call(cue, key)) {
+        entries.push([key, key === 't' ? start : key === 'dur' ? duration : cue[key]]);
+      }
+    }
+    entries.push(['t', start], ['dur', duration]);
+    return Object.fromEntries(entries);
+  }
+
   function scheduleResolved(out, base, resolved, voices, from, renderWindow) {
     const ctx = out.context;
     for (const { cue: c, voice, start, duration } of resolved) {
@@ -103,7 +115,7 @@
         const dur = duration - elapsed;
         const roundoff = Number.EPSILON * Math.max(Math.abs(from), Math.abs(start), duration);
         if (dur <= 0 || (elapsed > 0 && dur <= roundoff)) continue;
-        Reflect.apply(voice, voices, [ctx, out, at, { ...c, t: start, dur }]);
+        Reflect.apply(voice, voices, [ctx, out, at, sustainedCue(c, start, dur)]);
       } else {
         // A computed seek time and a decimal cue start may differ by a
         // rounding residue. Treat the onset as current, but skip real past cues.
