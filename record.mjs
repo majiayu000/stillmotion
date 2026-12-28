@@ -87,6 +87,11 @@ requireNumber('fps', Number.isFinite(fps) && fps > 0, 'a positive finite number'
 // libx264 with yuv420p requires even dimensions. Fail before rendering.
 requireNumber('width', Number.isSafeInteger(width) && width > 0 && width % 2 === 0, 'a positive even integer');
 requireNumber('height', Number.isSafeInteger(height) && height > 0 && height % 2 === 0, 'a positive even integer');
+// Chrome's Emulation.setDeviceMetricsOverride rejects larger viewport axes.
+const maxViewportDimension = 10_000_000;
+for (const [flag, size] of [['width', width], ['height', height]]) {
+  requireNumber(flag, size <= maxViewportDimension, `at most ${maxViewportDimension} pixels`);
+}
 requireNumber('seconds', secondsMs === undefined || (Number.isFinite(secondsMs) && secondsMs > 0),
   'a positive finite duration in seconds');
 // path.resolve discards trailing separators and final dot components.
