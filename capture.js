@@ -23,10 +23,10 @@
         for (const { root, Scroll } of roots) {
           for (const element of root.querySelectorAll('*')) {
             if (element.shadowRoot) roots.push({ root: element.shadowRoot, Scroll });
-            if (element.localName === 'iframe' || element.localName === 'object') {
-              // Both elements can host a separate document (including an SVG scene).
-              // Fallback content and inaccessible documents have no contentDocument.
-              const child = element.contentDocument;
+            if (element.localName === 'iframe' || element.localName === 'object' || element.localName === 'embed') {
+              // Embedded documents may be unavailable or inaccessible. Only
+              // <embed> needs getSVGDocument(); it has no contentDocument attribute.
+              const child = element.localName === 'embed' ? element.getSVGDocument?.() : element.contentDocument;
               if (child) roots.push({ root: child, Scroll: child.defaultView?.ScrollTimeline });
             }
           }
