@@ -52,3 +52,49 @@ for (const rate of [1, -1]) {
     }
   });
 }
+
+for (const rate of [1, -1]) {
+  for (const deferred of [false, true]) {
+    test('a newly finished animation keeps its endpoint (rate ' + rate + ', deferred ' + deferred + ')', async () => {
+      const active = [];
+      const duration = 1000;
+      const endpoint = rate < 0 ? 0 : duration;
+      const animation = {
+        playState: 'running', playbackRate: rate, currentTime: null,
+        effect: { getComputedTiming: () => ({ endTime: duration }) },
+        pause() { this.playState = 'paused'; },
+        finish() { this.currentTime = endpoint; this.playState = 'finished'; },
+      };
+      const document = {
+        documentElement: { classList: { add() {} } },
+        querySelectorAll: () => [], getAnimations: () => active,
+      };
+      const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+      page.Stillmotion.installCapture({ duration: 2000, update(t) {
+        if (t === 600) animation.playbackRate = -rate;
+        if (t !== 300) return;
+        const addFinished = () => { active.push(animation); animation.finish(); };
+        if (deferred) return Promise.resolve().then(addFinished);
+        addFinished();
+      } });
+      for (const [t, expected] of [[200, null], [300, endpoint], [400, endpoint], [600, endpoint], [700, endpoint - rate * 100]]) {
+        await page.capture.renderAt(t);
+        assert.equal(animation.currentTime, expected, 'frame ' + t);
+      }
+    });
+  }
+  test('capture installation still starts at the normal origin for a preexisting finished animation at rate ' + rate, () => {
+    const end = 1000;
+    const a = {
+      playbackRate: rate, playState: 'finished', currentTime: rate < 0 ? 0 : end,
+      effect: { getComputedTiming: () => ({ endTime: end }) },
+      pause() { this.playState = 'paused'; },
+    };
+    const document = {
+      getAnimations: () => [a], querySelectorAll: () => [], documentElement: { classList: { add() {} } },
+    };
+    const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+    page.Stillmotion.installCapture({ duration: 2000, update() {} });
+    assert.equal(a.currentTime, rate < 0 ? end : 0);
+  });
+}
