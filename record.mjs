@@ -358,9 +358,6 @@ try {
     await watchPage(ready.then(handle => handle.dispose()));
   }
 
-  // A slow startup font must not postpone the missing-hook deadline.
-  await watchPage(page.evaluate(prepareFrame));
-  if (pageErrors.length) throw pageErrors[0];
   const totalMs = await watchPage(page.evaluate(() => window.capture.duration));
   if (pageErrors.length) throw pageErrors[0];
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
@@ -379,6 +376,9 @@ try {
   if (!Number.isSafeInteger(frames)) {
     throw new Error('Recording frame count exceeds the safe integer range; reduce --fps or --seconds');
   }
+  // Validate the timeline before waiting on unrelated font loads.
+  await watchPage(page.evaluate(prepareFrame));
+  if (pageErrors.length) throw pageErrors[0];
   const wav = path.join(tmp, 'audio.wav');
   const hasAudio = await watchPage(page.evaluate(() => window.capture.audioWav !== undefined));
   if (pageErrors.length) throw pageErrors[0];
