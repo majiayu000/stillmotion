@@ -78,3 +78,20 @@ test('rounding a track endpoint onto the last sample does not discard that sampl
   }, 32768);
   assert.deepEqual(calls, [last]);
 });
+
+test('a cue on the final sample survives an endpoint one ULP later', async () => {
+  const stop = new Error('stop after scheduling');
+  let frames;
+  class ProbeContext extends FakeAudioContext {
+    constructor(channels, length, rate) { super(rate); frames = length; }
+    startRendering() { throw stop; }
+  }
+  const { audio } = loadScripts(['audio.js'], { OfflineAudioContext: ProbeContext }).Stillmotion;
+  const end = 0.1 + 0.2, rate = 8000;
+  const seen = [];
+  await assert.rejects(audio.renderWavBase64(end, [{ base: 0, cues: [
+    cue(0.3, 'last sample'), cue(end, 'end'),
+  ] }], { marker(_ctx, _out, at, c) { seen.push([c.id, at]); } }, rate), e => e === stop);
+  assert.equal(frames, 2401);
+  assert.deepEqual(seen, [['last sample', (frames - 1) / rate]]);
+});
