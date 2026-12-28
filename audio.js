@@ -226,10 +226,16 @@
     const nearest = Math.round(sr * totalSec);
     const length = nearest / sr < totalSec ? nearest + 1 : nearest;
     checkWavLength(length);
-    const resolvedTracks = tracks.map(({ base, cues }, index) => {
+    if (!Array.isArray(tracks)) throw new TypeError('Tracks must be an array');
+    const resolvedTracks = [];
+    // Array#map skips holes. Validate each original slot before allocating the context.
+    for (let index = 0, count = tracks.length; index < count; index++) {
+      const track = tracks[index];
+      if (track == null) throw new TypeError(`Track ${index + 1}: track is missing`);
+      const { base, cues } = track;
       if (!Number.isFinite(base)) throw new TypeError(`Track ${index + 1}: base must be a finite number`);
-      return [base, resolveCues(cues, voices)];
-    });
+      resolvedTracks.push([base, resolveCues(cues, voices)]);
+    }
     const oc = new OfflineAudioContext(2, length, sr);
     const master = makeMaster(oc);
     // If the track started before this render, resume it at timeline zero.
