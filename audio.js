@@ -89,7 +89,7 @@
       if (renderWindow) {
         const { end, lastSample } = renderWindow;
         // Adding a positive offset may round one ULP below the endpoint.
-        if (end - at <= Number.EPSILON * end) continue;
+        if (at >= end || (at > lastSample && end - at <= Number.EPSILON * end)) continue;
         // Subtracting the seek offset can lose several ULPs of a short excerpt.
         // Use the track times' precision only after the last output sample: at
         // large offsets a genuine final sample can be within that tolerance.
