@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook, startupFonts = Promise.resolve() } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, pageOpenError, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook, startupFonts = Promise.resolve() } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: startupFonts },
@@ -66,13 +66,19 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
   state.process = Object.assign(new EventEmitter(), { platform: 'linux', stdout });
   Object.assign(sandbox, {
     AbortController, Buffer, once, path,
-    console: { log() {} },
-    process: state.process,
+    console: { log() {}, error: message => { state.diagnostic = message; } },
+    process: Object.assign(state.process, { exit: code => { throw Object.assign(new Error('CLI exit'), { exitCode: code }); } }),
     parseArgs: (options) => parseArgs({ ...options, args: ['--page', 'fixture.html', '--root', '.', '--fps', String(fps), ...(out === undefined ? [] : ['--out', out]), ...(width === undefined ? [] : ['--width', String(width)]), ...(seconds === undefined ? [] : ['--seconds', String(seconds)])] }),
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
     realpath: async (file) => path.resolve(file),
+    open: async (file, mode) => {
+      assert.equal(file, path.resolve('fixture.html'));
+      assert.equal(mode, 'r');
+      if (pageOpenError) throw pageOpenError;
+      return { close: async () => { state.pageFileClosed = true; } };
+    },
     lstat: async (file) => ({ isDirectory: () => false, isFile: () => file !== state.encoders.at(-1)?.args.at(-1) || stagedFileType === "file", size: stagedSize }),
     stat: async (file) => ({
       isDirectory: () => path.resolve(file) === path.resolve('.'),
@@ -132,6 +138,7 @@ for (const failure of ['output staging', 'launch', 'mkdtemp']) {
         },
       },
       realpath: async (file) => path.resolve(file),
+      open: async () => ({ close: async () => {} }),
       lstat: async () => ({ isDirectory: () => false, isFile: () => true }),
       stat: async (file) => ({
         isDirectory: () => path.resolve(file) === path.resolve('.'),
@@ -151,10 +158,25 @@ for (const failure of ['output staging', 'launch', 'mkdtemp']) {
   });
 }
 
+test('recorder diagnoses unreadable entry pages before starting Chrome', async () => {
+  for (const code of ['EACCES', 'EPERM']) {
+    const { state, finished } = record(undefined, {
+      pageOpenError: Object.assign(new Error('denied'), { code }),
+      navigationStatus: 404,
+    });
+    await assert.rejects(finished, { exitCode: 1 });
+    assert.equal(state.diagnostic, 'stillmotion: --page must name a readable file');
+    assert.equal(state.launchOptions, undefined);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.published, []);
+  }
+});
+
 test('recorder reports a failed main-document response before inspecting the page contract', async () => {
   for (const navigationStatus of [403, 404]) {
     const { state, finished } = record(undefined, { navigationStatus });
     await assert.rejects(finished, { message: `Could not load recording page: HTTP ${navigationStatus}` });
+    assert.equal(state.pageFileClosed, true);
     assert.equal(state.screenshots, 0);
     assert.equal(state.encoders.length, 0);
     assert.deepEqual(state.published, []);
