@@ -219,6 +219,22 @@ test('startup fonts cannot postpone the missing capture hook timeout', async () 
   }
 });
 
+for (const [label, duration, diagnostic] of [
+  ['invalid duration', 0, /capture\.duration must be a positive finite number/],
+  ['unsafe frame count', 1e20, /frame count exceeds the safe integer range/],
+]) {
+  test(`recorder reports ${label} without waiting for startup fonts`, async () => {
+    let fontWaits = 0;
+    const startupFonts = { then() { fontWaits++; throw new Error('unexpected startup font wait'); } };
+    const { state, finished } = record(undefined, { duration, startupFonts });
+    await assert.rejects(finished, diagnostic);
+    assert.equal(fontWaits, 0);
+    assert.equal(state.screenshots, 0);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.published, []);
+  });
+}
+
 test('a ready hook still waits for startup fonts before encoding', async () => {
   const fonts = Promise.withResolvers();
   const { state, finished } = record(undefined, {
