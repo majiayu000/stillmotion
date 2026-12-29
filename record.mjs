@@ -451,7 +451,9 @@ try {
   );
   abortEncoder = async () => {
     ff.stdin.destroy();
-    if (ff.exitCode === null && ff.signalCode === null) ff.kill();
+    // This encode has already failed. Its staged file will be discarded, so
+    // do not wait for a stalled encoder to handle a graceful signal.
+    if (ff.exitCode === null && ff.signalCode === null) ff.kill('SIGKILL');
     await finished.catch(() => {});
   };
 

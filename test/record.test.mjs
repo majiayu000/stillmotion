@@ -968,3 +968,40 @@ test('audio-only output aliases cannot publish a video recording', async () => {
     assert.equal(state.published.length, 1);
   }
 });
+
+test('cancelling an export releases resources when the encoder ignores SIGTERM', async () => {
+  const requested = Promise.withResolvers();
+  const signals = [];
+  let encoder;
+  const { state, finished } = record(undefined, {
+    writeFrame(ff) {
+      encoder = ff;
+      ff.kill = (signal = 'SIGTERM') => {
+        signals.push(signal);
+        if (signal === 'SIGKILL') {
+          ff.signalCode = signal;
+          ff.emit('close', null, signal);
+        }
+        requested.resolve();
+        return true;
+      };
+      state.process.emit('SIGINT');
+      return false;
+    },
+  });
+  try {
+    await requested.promise;
+    assert.deepEqual(signals, ['SIGKILL']);
+    await finished;
+    assert.equal(state.process.exitCode, 130);
+    assert.deepEqual(state.published, []);
+    assert.equal(state.stagingRemoved, true);
+    assert.deepEqual(state.closed, ['browser', 'server', 'tmp']);
+  } finally {
+    if (encoder && encoder.signalCode === null) {
+      encoder.signalCode = 'SIGKILL';
+      encoder.emit('close', null, 'SIGKILL');
+    }
+    await finished;
+  }
+});
