@@ -39,7 +39,8 @@
           // Scroll and view timelines use layout progress, not milliseconds.
           // Their constructors can belong to any accessible frame, independently of the animation's target.
           const timeline = animation.timeline;
-          if (timeline && timeline !== defaultTimeline && scrollTypes.some(Scroll => timeline instanceof Scroll)) continue;
+          if (timeline && timeline !== defaultTimeline &&
+              (scrollTypes.some(Scroll => timeline instanceof Scroll) || timeline.duration?.unit === 'percent')) continue;
           yield animation;
         }
       }

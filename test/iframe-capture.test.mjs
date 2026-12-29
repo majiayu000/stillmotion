@@ -79,3 +79,31 @@ for (const targetKind of ['parent', 'sibling']) {
     });
   }
 }
+
+for (const kind of ['scroll', 'view']) {
+  test(`capture keeps a ${kind} timeline layout-driven after its creator frame leaves the page`, () => {
+    class FrameScrollTimeline { get duration() { return { value: 100, unit: 'percent' }; } }
+    class FrameViewTimeline extends FrameScrollTimeline {}
+    const frame = { defaultView: { ScrollTimeline: FrameScrollTimeline },
+      getAnimations: () => [], querySelectorAll: () => [] };
+    let children = [{ localName: 'iframe', contentDocument: frame }];
+    const progress = {
+      timeline: kind === 'view' ? new FrameViewTimeline() : new FrameScrollTimeline(),
+      pause() { assert.fail('percentage-based playback must not be paused'); },
+      set currentTime(_) { assert.fail('percentage-based playback cannot accept milliseconds'); },
+    };
+    // A non-default DocumentTimeline still receives milliseconds.
+    const timed = { timeline: { duration: null }, currentTime: 0, playState: 'running',
+      pause() { this.playState = 'paused'; } };
+    const document = {
+      timeline: {}, documentElement: { classList: { add() {} } },
+      querySelectorAll: () => children, getAnimations: () => [progress, timed],
+    };
+    const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+    page.Stillmotion.installCapture({ duration: 600, update(t) { if (t === 100) children = []; } });
+    for (const t of [0, 100, 260]) {
+      page.capture.renderAt(t);
+      assert.equal(timed.currentTime, t);
+    }
+  });
+}
