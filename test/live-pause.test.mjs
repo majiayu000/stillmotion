@@ -28,9 +28,9 @@ for (const [paused, method] of [[true, 'suspend'], [false, 'resume']]) {
   });
 }
 
-test('pause and resume before first playback are awaitable no-ops', async () => {
+test('pause and resume before first playback return fulfilled promises', async () => {
   const player = makePlayer();
-  await player.pause(true);
-  await player.pause(false);
+  await assert.doesNotReject(player.pause(true));
+  await assert.doesNotReject(player.pause(false));
   assert.equal(player.ctx, null);
 });
