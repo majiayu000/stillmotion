@@ -4,6 +4,10 @@
 // Loaded as a classic script; attaches itself to window.Stillmotion.audio.
 (() => {
   function env(g, at, attack, peak, decay) {
+    if (peak === 0) {
+      g.gain.setValueAtTime(0, at);
+      return;
+    }
     g.gain.setValueAtTime(0.0001, at);
     g.gain.linearRampToValueAtTime(peak, at + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
