@@ -17,7 +17,7 @@ const MIME = {
 
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
   '.wasm': 'application/wasm', '.gltf': 'model/gltf+json',
-  '.geojson': 'application/geo+json',
+  '.geojson': 'application/geo+json', '.vtt': 'text/vtt',
 };
 
 function isInside(root, file) {
