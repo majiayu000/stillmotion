@@ -30,24 +30,22 @@ npm install --save-dev github:majiayu000/stillmotion
 
 ## Quick start
 
-Record the bundled example (a bouncing dot with a pluck on every bounce):
+From the project where you installed stillmotion, record the bundled bouncing-dot example:
 
 ```bash
-git clone https://github.com/majiayu000/stillmotion.git
-cd stillmotion && npm install
-npx stillmotion --page examples/basic/index.html --root . --out bounce.mp4
+npx stillmotion --page node_modules/stillmotion/examples/basic/index.html --root node_modules/stillmotion --out bounce.mp4
 ```
 
-Open `examples/basic/index.html` through any local web server to watch it live. Click the page to toggle sound, or Tab to the Sound button and press Enter or Space.
+To watch it live, serve `node_modules/stillmotion` with a local web server and open `/examples/basic/index.html`. Click the page to toggle sound, or Tab to the Sound button and press Enter or Space.
 
 ## Page contract
 
-Load the scripts you need (classic `<script>` tags; they attach to `window.Stillmotion`):
+For a page in your npm project root, serve that root and load the scripts below. They are classic scripts that attach to `window.Stillmotion`. If you copy them into a public asset directory, point the URLs there instead.
 
 ```html
-<script src="stillmotion/audio.js"></script>    <!-- cue scheduling, live player, offline WAV render -->
-<script src="stillmotion/capture.js"></script>  <!-- frame-exact capture hook -->
-<script src="stillmotion/voices.js"></script>   <!-- optional: built-in voices -->
+<script src="./node_modules/stillmotion/audio.js"></script>    <!-- cue scheduling, live player, offline WAV render -->
+<script src="./node_modules/stillmotion/capture.js"></script>  <!-- frame-exact capture hook -->
+<script src="./node_modules/stillmotion/voices.js"></script>   <!-- optional: built-in voices -->
 ```
 
 When the recorder opens your page it adds `?capture=1`. In that mode, drive the page from virtual time instead of `requestAnimationFrame`, and register a capture hook:
