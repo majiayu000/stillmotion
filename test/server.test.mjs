@@ -367,3 +367,16 @@ test('repeated slash origin paths can start with a filesystem name that is not a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('map scenes get a JSON module media type for GeoJSON routes', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-geojson-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const body = JSON.stringify({ type: 'LineString', coordinates: [[0, 0], [1, 1]] });
+  await writeFile(path.join(dir, 'route.GEOJSON'), body);
+  const { server, origin } = await startStaticServer(dir);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  assert.deepEqual(await get(origin, '/route.GEOJSON'), { status: 200, type: 'application/geo+json', body });
+  assert.deepEqual(await get(origin, '/route.GEOJSON', 'HEAD'), {
+    status: 200, type: 'application/geo+json', body: '', length: String(Buffer.byteLength(body)),
+  });
+});
