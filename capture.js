@@ -22,11 +22,15 @@
         roots = [{ root: document, Scroll: window.ScrollTimeline }];
         for (const { root, Scroll } of roots) {
           for (const element of root.querySelectorAll('*')) {
-            if (element.shadowRoot) roots.push({ root: element.shadowRoot, Scroll });
-            if (element.localName === 'iframe' || element.localName === 'object' || element.localName === 'embed') {
+            // Snapshot the DOM getters once per visited element. Most elements
+            // are neither hosts nor embedded documents.
+            const shadow = element.shadowRoot;
+            if (shadow) roots.push({ root: shadow, Scroll });
+            const name = element.localName;
+            if (name === 'iframe' || name === 'object' || name === 'embed') {
               // Embedded documents may be unavailable or inaccessible. Only
               // <embed> needs getSVGDocument(); it has no contentDocument attribute.
-              const child = element.localName === 'embed' ? element.getSVGDocument?.() : element.contentDocument;
+              const child = name === 'embed' ? element.getSVGDocument?.() : element.contentDocument;
               if (child) roots.push({ root: child, Scroll: child.defaultView?.ScrollTimeline });
             }
           }
