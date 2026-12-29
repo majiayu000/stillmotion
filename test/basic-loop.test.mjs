@@ -96,3 +96,25 @@ test('the sound button resets if the browser cannot resume the context', async (
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(page.hint.pressed, 'false');
 });
+
+test('capture exports the four audible bounce cues on the same timeline', async () => {
+  const voices = { pluck() {} };
+  const rendered = Symbol('rendered soundtrack');
+  let hook, calls = 0;
+  const audio = { renderWavBase64(total, tracks, table) {
+    calls++;
+    assert.equal(total * 1000, hook.duration);
+    assert.equal(table, voices);
+    assert.equal(tracks.length, 1);
+    const [{ base, cues }] = tracks;
+    assert.equal(base, 0);
+    assert.deepEqual(Array.from(cues, c => c.t), [0.5, 1.5, 2.5, 3.5]);
+    assert.ok(cues.every(c => c.kind === 'pluck' && c.g > 0 && Number.isFinite(c.f) && c.f > 0));
+    return rendered;
+  } };
+  vm.runInNewContext(script, { document: { getElementById: () => ({}) },
+    Stillmotion: { isCapture: true, voices, audio, installCapture(value) { hook = value; } },
+  });
+  assert.equal(await hook.audio(), rendered);
+  assert.equal(calls, 1);
+});
