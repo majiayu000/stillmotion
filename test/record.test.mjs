@@ -952,3 +952,19 @@ test('raw-pixel output names cannot publish compressed H.264 packets', async () 
     assert.equal(state.published.length, 1);
   }
 });
+
+test('audio-only output aliases cannot publish a video recording', async () => {
+  for (const out of ['clip.M4A', 'clip.m4b', 'clip.mka', 'clip.isma', 'clip.wma', 'clip.ra']) {
+    const { state, finished } = record(undefined, { out });
+    await assert.rejects(finished, { exitCode: 1 });
+    assert.match(state.diagnostic, /audio-only filename/);
+    assert.equal(state.launchOptions, undefined);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.published, []);
+  }
+  for (const out of ['clip.m4v', 'clip.ismv', 'clip.mkv', 'clip.mp4']) {
+    const { state, finished } = record(undefined, { out });
+    await finished;
+    assert.equal(state.published.length, 1);
+  }
+});
