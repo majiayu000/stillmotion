@@ -936,3 +936,19 @@ for (const [name, code] of [['SIGTERM', 143], ['SIGHUP', 129]]) {
     assert.equal(state.stagingRemoved, true);
   });
 }
+
+test('raw-pixel output names cannot publish compressed H.264 packets', async () => {
+  for (const out of ['clip.yuv', 'clip.RGB']) {
+    const { state, finished } = record(undefined, { out });
+    await assert.rejects(finished, { exitCode: 1 });
+    assert.match(state.diagnostic, /raw-pixel filename for H\.264 video/);
+    assert.equal(state.launchOptions, undefined);
+    assert.deepEqual(state.encoders, []);
+    assert.deepEqual(state.published, []);
+  }
+  for (const out of ['clip.mp4', 'clip.mkv']) {
+    const { state, finished } = record(undefined, { out });
+    await finished;
+    assert.equal(state.published.length, 1);
+  }
+});
