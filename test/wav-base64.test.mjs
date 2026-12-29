@@ -69,6 +69,11 @@ test('mono WAV reads and quantizes each sample once while duplicating exact PCM 
 
 function header(wav) {
   const bytes = Buffer.from(wav, 'base64');
+  assert.equal(bytes.readUInt32LE(4), bytes.length - 8, 'RIFF payload size');
+  assert.equal(bytes.readUInt32LE(16), 16, 'PCM fmt chunk size');
+  assert.equal(bytes.readUInt16LE(20), 1, 'integer PCM format tag');
+  assert.equal(bytes.readUInt16LE(32), 4, 'stereo PCM block alignment');
+  assert.equal(bytes.toString('ascii', 36, 40), 'data', 'PCM data chunk ID');
   return [bytes.readUInt32LE(24), bytes.readUInt32LE(28), bytes.readUInt32LE(40)];
 }
 
