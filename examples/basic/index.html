@@ -47,10 +47,12 @@
     // Live mode: real clock, sound after a click (browsers block autoplay)
     const player = new audio.LivePlayer(voices);
     const soundButton = document.getElementById('hint');
+    // The CSS bounce can start before the browser finishes loading our scripts.
+    const bounce = document.querySelector('.dot').getAnimations()[0];
     const start = performance.now();
     let cycle = 0;
     function sync(toggle) {
-      const elapsed = performance.now() - start;
+      const elapsed = bounce?.currentTime ?? (performance.now() - start);
       const next = Math.floor(elapsed / DURATION), ms = elapsed % DURATION;
       // A click can arrive before the first frame of a new loop.
       if (toggle) {
