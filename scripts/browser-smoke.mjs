@@ -2,6 +2,7 @@
 // Kept outside test/ so the ordinary unit suite needs no browser or encoder.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
+import { assertFrameTimes } from './frame-times.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,8 +20,10 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
     '--out', output, '--seconds', String(seconds), '--fps', String(fps), '--width', '320', '--height', '180',
     ...chromeArgs,
   ], { cwd: root, stdio: 'inherit', timeout: 60_000 });
-  const { streams } = JSON.parse(execFileSync('ffprobe', [
-    '-v', 'error', '-count_frames', '-show_streams', '-of', 'json', output,
+  const { streams, frames: probedFrames } = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-show_frames', '-show_streams', '-show_entries',
+    'stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate,duration,time_base:frame=media_type,pts',
+    '-of', 'json', output,
   ], { encoding: 'utf8', timeout: 15_000 }));
   const video = streams.filter(stream => stream.codec_type === 'video');
   const audio = streams.filter(stream => stream.codec_type === 'audio');
@@ -29,6 +32,7 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
   assert.equal(video[0].width, 320);
   assert.equal(video[0].height, 180);
   assert.equal(Number(video[0].nb_read_frames), frames);
+  assertFrameTimes(probedFrames, video[0].time_base, fps, frames);
   const [rate, scale] = video[0].avg_frame_rate.split('/').map(Number);
   assert.ok(scale > 0 && rate === fps * scale,
     `Expected ${fps} fps, ffprobe reported ${video[0].avg_frame_rate}`);
