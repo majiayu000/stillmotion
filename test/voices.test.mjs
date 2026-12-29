@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeAudioContext, loadScripts } from './helpers.mjs';
 
-const { voices } = loadScripts(['audio.js', 'voices.js']).Stillmotion;
+const { voices, audio } = loadScripts(['audio.js', 'voices.js']).Stillmotion;
 
 // Minimal parameters each voice needs
 const CUES = {
@@ -69,3 +69,20 @@ for (const kind of ['whoosh', 'wind', 'thump', 'door', 'motor', 'whir', 'thud'])
     }
   });
 }
+
+test('quiet pad and whoosh envelopes fade in and out without exceeding the cue gain', () => {
+  for (const kind of ['pad', 'whoosh']) {
+    for (const g of [0.000001, 0.2]) {
+      const ctx = new FakeAudioContext();
+      const out = ctx.createGain();
+      const envelope = ctx.createGain();
+      ctx.createGain = () => envelope;
+      audio.schedule(out, 2, [{ t: 0, kind, dur: 1, f: [440], g }], voices);
+      const values = envelope.gain.events.map(([, value]) => value);
+      assert.ok(ctx.starts.length > 0);
+      assert.equal(values[0], 0);
+      assert.equal(Math.max(...values), g);
+      assert.equal(values.at(-1), 0);
+    }
+  }
+});

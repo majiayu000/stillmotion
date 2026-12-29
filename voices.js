@@ -25,10 +25,10 @@
   function hold(ctx, out, at, dur, peak, fadeIn, fadeOut) {
     const g = ctx.createGain(), end = at + dur;
     g.connect(out);
-    g.gain.setValueAtTime(0.0001, at);
+    g.gain.setValueAtTime(0, at);
     g.gain.linearRampToValueAtTime(peak, at + Math.min(fadeIn, dur / 2));
     g.gain.setValueAtTime(peak, Math.max(at + Math.min(fadeIn, dur / 2), end - fadeOut));
-    g.gain.linearRampToValueAtTime(0.0001, end);
+    g.gain.linearRampToValueAtTime(0, end);
     return g;
   }
 
@@ -43,9 +43,9 @@
       if (c.g === 0) return;
       const g = ctx.createGain();
       g.connect(out);
-      g.gain.setValueAtTime(0.0001, at);
+      g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(c.g, at + c.dur * 0.6);
-      g.gain.linearRampToValueAtTime(0.0001, at + c.dur);
+      g.gain.linearRampToValueAtTime(0, at + c.dur);
       const bp = filtered(ctx, g, 'bandpass', 200, at, at + c.dur);
       sweep(bp, at).exponentialRampToValueAtTime(3200, at + c.dur);
     },
