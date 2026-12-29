@@ -18,13 +18,12 @@ for (const [args, diagnostic] of [
 ]) {
   test(`CLI reports malformed arguments without a runtime stack (${args.join(' ')})`, () => {
     const result = run(args);
-    const [first, second, end] = result.stderr.split('\n');
+    const [first, ...remaining] = result.stderr.split('\n');
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(first, /^stillmotion: /);
     assert.match(first, diagnostic);
-    assert.equal(second, 'Run stillmotion --help for usage.');
-    assert.equal(end, '');
+    assert.deepEqual(remaining, ['Run stillmotion --help for usage.', '']);
   });
 }
 
