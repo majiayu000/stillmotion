@@ -188,6 +188,11 @@ if (extension === '.ffmeta' || image2Extensions.includes(extension)) {
   console.error('stillmotion: --out must name a video format such as MP4; still images and metadata-only exports are not supported');
   process.exit(1);
 }
+// The rawvideo muxer accepts encoded packets without converting them to pixels.
+if (['.yuv', '.rgb'].includes(extension)) {
+  console.error('stillmotion: --out cannot use a raw-pixel filename for H.264 video; use MP4 or MKV');
+  process.exit(1);
+}
 // These muxers publish a manifest plus sibling media files, not one recording.
 if (['.m3u8', '.mpd'].includes(extension)) {
   console.error('stillmotion: --out must use a single-file format such as MP4; segmented HLS/DASH exports are not supported');
