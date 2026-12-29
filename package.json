@@ -10,6 +10,7 @@
     "audio.js",
     "capture.js",
     "voices.js",
+    "examples/basic/index.html",
     "record.mjs",
     "server.mjs"
   ],
