@@ -380,3 +380,16 @@ test('map scenes get a JSON module media type for GeoJSON routes', async (t) => 
     status: 200, type: 'application/geo+json', body: '', length: String(Buffer.byteLength(body)),
   });
 });
+
+test('the recording server labels WebVTT caption tracks', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stillmotion-captions-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const body = 'WEBVTT\n\n00:00.000 --> 00:01.000\nScene one\n';
+  await writeFile(path.join(dir, 'captions.VTT'), body);
+  const { server, origin } = await startStaticServer(dir);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  assert.deepEqual(await get(origin, '/captions.VTT'), { status: 200, type: 'text/vtt', body });
+  assert.deepEqual(await get(origin, '/captions.VTT', 'HEAD'), {
+    status: 200, type: 'text/vtt', body: '', length: String(Buffer.byteLength(body)),
+  });
+});
