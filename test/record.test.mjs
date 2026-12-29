@@ -13,7 +13,7 @@ const source = readFileSync(new URL('../record.mjs', import.meta.url), 'utf8')
   .replace(/^#!.*\n/, '\n')
   .replace(/^import .*;$/gm, '');
 
-function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, pageOpenError, endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook, startupFonts = Promise.resolve() } = {}) {
+function record(audio, { pageError, updateError, writeFrame, duration = 100, navigationStatus = 200, pageOpenError, pageTarget = 'fixture.html', endInput, metadataError, metadataErrorAt, fps = 30, seconds, width, out, encoderSignal, stagedCleanupError, stagedEntries, stagedFileType = "file", stagedSize = 100, deferredFrameFonts, updatePage, screenshotPage, shadowCapture, inspectStaging, waitForHook, startupFonts = Promise.resolve() } = {}) {
   const state = { writes: [], encoders: [], frames: [], screenshots: 0, progress: [], closed: [], published: [] };
   const document = {
     fonts: { ready: startupFonts },
@@ -72,9 +72,9 @@ function record(audio, { pageError, updateError, writeFrame, duration = 100, nav
     tmpdir: () => '/tmp',
     mkdtemp: async (prefix) => path.basename(prefix) === '.stillmotion-'
       ? path.join(path.dirname(prefix), '.stillmotion-export-test') : '/tmp/stillmotion-test',
-    realpath: async (file) => path.resolve(file),
+    realpath: async (file) => path.resolve(file) === path.resolve('fixture.html') ? path.resolve(pageTarget) : path.resolve(file),
     open: async (file, mode) => {
-      assert.equal(file, path.resolve('fixture.html'));
+      assert.equal(file, path.resolve(pageTarget));
       assert.equal(mode, 'r');
       if (pageOpenError) throw pageOpenError;
       return { close: async () => { state.pageFileClosed = true; } };
@@ -157,6 +157,19 @@ for (const failure of ['output staging', 'launch', 'mkdtemp']) {
       failure === 'launch' ? ['server', 'staging'] : ['browser', 'server', 'staging']);
   });
 }
+
+test('recorder never publishes over the regular file behind its HTML entry alias', async () => {
+  for (const out of [undefined, 'source']) {
+    const { state, finished } = record(undefined, { out, pageTarget: out ?? 'out.mp4' });
+    await assert.rejects(finished, { exitCode: 1 });
+    assert.equal(state.diagnostic, 'stillmotion: --out must not replace the recording page');
+    assert.equal(state.launchOptions, undefined);
+    assert.deepEqual(state.published, []);
+  }
+  const separate = record(undefined, { out: 'out.mp4', pageTarget: 'inputs/out.mp4' });
+  await separate.finished;
+  assert.equal(separate.state.published.length, 1);
+});
 
 test('recorder diagnoses unreadable entry pages before starting Chrome', async () => {
   for (const code of ['EACCES', 'EPERM']) {

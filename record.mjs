@@ -260,6 +260,13 @@ if (outsideRoot(path.relative(canonicalRoot, canonicalPage))) {
   process.exit(1);
 }
 
+// The server keeps the HTML alias's MIME type even when its target is
+// extensionless or named like a movie. Never publish over that source file.
+if (existingOutput?.isFile() && path.relative(canonicalPage, await realpath(out)) === '') {
+  console.error('stillmotion: --out must not replace the recording page');
+  process.exit(1);
+}
+
 // A regular file can exist inside the root but still be unreadable. Diagnose
 // the entry page before starting Chrome; the HTTP server still checks each request.
 let pageFile;
