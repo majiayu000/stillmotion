@@ -26,3 +26,22 @@ test('custom voices receive their own zero-valued parameters', () => {
   });
   assert.deepEqual(calls, [[0.5, 0]]);
 });
+
+test('the public envelope helper keeps a custom zero-peak cue silent', () => {
+  const ctx = new FakeAudioContext();
+  const envelopes = [];
+  audio.schedule(ctx.createGain(), 1, [
+    { t: 0, kind: 'marker', g: 0 },
+    { t: 2, kind: 'marker', g: 0.25 },
+  ], {
+    marker(ctx, _out, at, cue) {
+      const node = ctx.createGain();
+      audio.env(node, at, 0.25, cue.g, 0.5);
+      envelopes.push(node.gain.events);
+    },
+  });
+  assert.deepEqual(envelopes, [
+    [['set', 0, 1]],
+    [['set', 0.0001, 3], ['linear', 0.25, 3.25], ['exp', 0.0001, 3.75]],
+  ]);
+});
