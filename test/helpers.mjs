@@ -61,6 +61,12 @@ export class FakeAudioContext {
   createDynamicsCompressor() { return new Node(this); }
   createBuffer(channels, length, sampleRate) {
     const data = Array.from({ length: channels }, () => new Float32Array(length));
-    return { length, sampleRate, getChannelData: (i) => data[i] };
+    return {
+      length, sampleRate, numberOfChannels: channels,
+      getChannelData(i) {
+        if (!data[i]) throw new DOMException('Channel index out of range', 'IndexSizeError');
+        return data[i];
+      },
+    };
   }
 }
