@@ -29,6 +29,9 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
   assert.equal(video[0].width, 320);
   assert.equal(video[0].height, 180);
   assert.equal(Number(video[0].nb_read_frames), frames);
+  const [rate, scale] = video[0].avg_frame_rate.split('/').map(Number);
+  assert.ok(scale > 0 && rate === fps * scale,
+    `Expected ${fps} fps, ffprobe reported ${video[0].avg_frame_rate}`);
   assert.ok(Math.abs(Number(video[0].duration) - frames / fps) < 0.05);
   assert.equal(audio.length, audioExpected ? 1 : 0);
   if (audioExpected) assert.equal(audio[0].codec_name, 'aac');
