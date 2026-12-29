@@ -266,10 +266,15 @@ test('initial SMIL geometry is frozen before audio preparation and sampled at fr
 
 test('ordinary playback keeps capture-only styles inactive while registering the hook', () => {
   const page = fakePage('');
+  const animation = page.anim();
+  animation.currentTime = 375;
+  page.animations.push(animation);
   page.sandbox.Stillmotion.installCapture({ duration: 1000, svg: page.svg, update() {} });
   assert.equal(page.classes.has('capture'), false);
   assert.equal(typeof page.sandbox.capture.renderAt, 'function');
   assert.deepEqual(page.svgCalls, []);
+  assert.equal(animation.paused, false);
+  assert.equal(animation.currentTime, 375);
 });
 
 test('finite animations started by an async update are frozen while it waits', async () => {
