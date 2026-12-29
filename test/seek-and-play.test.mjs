@@ -43,7 +43,7 @@ test('elapsed wall time on an already started timeline is not an authored seek',
   assert.equal(render(200), 200);
 });
 
-function newAnimationScene(rate, timing, { atInstall = false, seek = true, pending = true, startTime = null, endTime = 2000 } = {}) {
+function newAnimationScene(rate, timing, { atInstall = false, seek = true, seekTime = 700, pending = true, startTime = null, endTime = 2000 } = {}) {
   const active = [];
   const document = {
     documentElement: { classList: { add() {} } }, querySelectorAll: () => [],
@@ -57,7 +57,7 @@ function newAnimationScene(rate, timing, { atInstall = false, seek = true, pendi
       effect: { getComputedTiming: () => ({ endTime }) },
       pause() { this.playState = 'paused'; this.pending = false; this.startTime = null; },
     };
-    if (seek) animation.currentTime = 700;
+    if (seek) animation.currentTime = seekTime;
     active.push(animation);
   };
   if (atInstall) add();
@@ -130,4 +130,15 @@ for (const timing of ['sync', 'before-await', 'after-await']) {
       assert.equal(await render(400), 700 + 100 * rate);
     }
   });
+}
+
+for (const [rate, seekTime] of [[1, -150], [-1, 2150]]) {
+  for (const timing of ['sync', 'before-await', 'after-await']) {
+    test('a pending seek preserves lead-in outside the effect at rate ' + rate + ', ' + timing, async () => {
+      const render = newAnimationScene(rate, timing, { seekTime });
+      for (const t of [300, 400, 500]) {
+        assert.equal(await render(t), seekTime + (t - 300) * rate, 'frame ' + t);
+      }
+    });
+  }
 }
