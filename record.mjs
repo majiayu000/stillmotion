@@ -175,6 +175,12 @@ if (incompatibleFormat) {
   console.error(`stillmotion: --out cannot use ${incompatibleFormat} with the recorder's H.264 video codec; use an MP4 or MKV filename`);
   process.exit(1);
 }
+// These audio-only suffixes share muxers with video containers. FFmpeg can
+// exit successfully even when the published file contains only a video track.
+if (['.m4a', '.m4b', '.mka', '.isma', '.wma', '.ra'].includes(extension)) {
+  console.error('stillmotion: --out cannot use an audio-only filename for a video recording; use MP4 or MKV');
+  process.exit(1);
+}
 // FFmpeg's metadata muxer can succeed without video, and image2 can write a
 // single raw H.264 packet under an image filename. Both can pass the staging
 // check below, even though the file isn't a recording in the named format.
@@ -186,6 +192,11 @@ const image2Extensions = [
 ];
 if (extension === '.ffmeta' || image2Extensions.includes(extension)) {
   console.error('stillmotion: --out must name a video format such as MP4; still images and metadata-only exports are not supported');
+  process.exit(1);
+}
+// The rawvideo muxer accepts encoded packets without converting them to pixels.
+if (['.yuv', '.rgb'].includes(extension)) {
+  console.error('stillmotion: --out cannot use a raw-pixel filename for H.264 video; use MP4 or MKV');
   process.exit(1);
 }
 // These muxers publish a manifest plus sibling media files, not one recording.
