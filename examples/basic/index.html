@@ -50,16 +50,24 @@
     // The CSS bounce can start before the browser finishes loading our scripts.
     const bounce = document.querySelector('.dot').getAnimations()[0];
     const start = performance.now();
-    let cycle = 0;
-    function sync(toggle) {
+    let cycle = 0, active = false;
+    function sync(toggle, justStarted = false) {
       const elapsed = bounce?.currentTime ?? (performance.now() - start);
       const next = Math.floor(elapsed / DURATION), ms = elapsed % DURATION;
-      // A click can arrive before the first frame of a new loop.
       if (toggle) {
-        const enabled = player.toggle(cues, ms / 1000);
+        // Unlock in the click handler, but sample the bounce when audio can play.
+        active = false;
+        const enabled = player.toggle([]);
         soundButton.setAttribute('aria-pressed', String(enabled));
-        if (enabled) player.ready.catch(() => soundButton.setAttribute('aria-pressed', String(player.on)));
-      } else if (next !== cycle) player.play(cues, ms / 1000);
+        if (enabled) {
+          const ready = player.ready;
+          ready.then(() => {
+            if (!player.on || player.ready !== ready) return;
+            active = true;
+            sync(false, true);
+          }, () => soundButton.setAttribute('aria-pressed', String(player.on)));
+        }
+      } else if (active && (justStarted || next !== cycle)) player.play(cues, ms / 1000);
       cycle = next;
       update(ms);
     }

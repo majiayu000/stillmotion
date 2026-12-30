@@ -7,9 +7,11 @@ import { FakeAudioContext, loadScripts } from './helpers.mjs';
 const html = readFileSync(new URL('../examples/basic/index.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
+const afterStartup = () => new Promise(resolve => setImmediate(resolve));
+
 function example(resume = () => {}, bounceLead = null) {
   let elapsed = 0, frame, click;
-  const notes = [];
+  const notes = [], starts = [];
   const clock = {};
   const hint = {
     pressed: null,
@@ -26,18 +28,19 @@ function example(resume = () => {}, bounceLead = null) {
     AudioContext: class extends FakeAudioContext { resume() { return resume(); } },
     setTimeout(fn) { fn(); },
   });
-  page.Stillmotion.voices = { pluck(ctx, out, at, cue) { notes.push(cue.t); } };
+  page.Stillmotion.voices = { pluck(ctx, out, at, cue) { notes.push(cue.t); starts.push(at); } };
   vm.runInContext(script, page);
   return {
-    notes, clock, hint,
+    notes, starts, clock, hint,
     tick(ms) { elapsed = ms; frame(); },
     toggle(ms) { elapsed = ms; click(); },
   };
 }
 
-test('the basic example keeps scheduling sound after the clock wraps', () => {
+test('the basic example keeps scheduling sound after the clock wraps', async () => {
   const page = example();
   page.toggle(1000);
+  await afterStartup();
   page.tick(3999);
   assert.deepEqual(page.notes, [1.5, 2.5, 3.5]);
   page.tick(4000);
@@ -49,20 +52,22 @@ test('the basic example keeps scheduling sound after the clock wraps', () => {
   assert.deepEqual(page.notes.slice(7), [1.5, 2.5, 3.5]);
 });
 
-test('the clock and sound follow a bounce that started before scripts finished loading', () => {
+test('the clock and sound follow a bounce that started before scripts finished loading', async () => {
   const page = example(undefined, 750);
   assert.equal(page.clock.textContent, '0.75 s');
   page.toggle(0);
+  await afterStartup();
   assert.deepEqual(page.notes, [1.5, 2.5, 3.5]);
   page.tick(3250);
   assert.equal(page.clock.textContent, '0.00 s');
   assert.deepEqual(page.notes.slice(3), [0.5, 1.5, 2.5, 3.5]);
 });
 
-test('clicking before a loop’s first frame schedules once and muting survives later loops', () => {
+test('clicking before a loop’s first frame schedules once and muting survives later loops', async () => {
   const page = example();
   page.tick(3999);
   page.toggle(4001);
+  await afterStartup();
   page.tick(4016);
   assert.deepEqual(page.notes, [0.5, 1.5, 2.5, 3.5]);
   page.toggle(8000);
@@ -93,7 +98,7 @@ test('the sound button resets if the browser cannot resume the context', async (
   assert.equal(page.hint.pressed, 'true');
   startup.reject(new Error('synthetic resume failure'));
   await settled;
-  await new Promise(resolve => setImmediate(resolve));
+  await afterStartup();
   assert.equal(page.hint.pressed, 'false');
 });
 
@@ -117,4 +122,34 @@ test('capture exports the four audible bounce cues on the same timeline', async 
   });
   assert.equal(await hook.audio(), rendered);
   assert.equal(calls, 1);
+});
+
+test('delayed audio startup schedules only future bounces from the current animation time', async () => {
+  const startup = Promise.withResolvers();
+  const page = example(() => startup.promise);
+  page.toggle(400);
+  page.tick(1900);
+  startup.resolve();
+  await afterStartup();
+  assert.deepEqual(page.notes, [2.5, 3.5]);
+  assert.deepEqual(page.starts.map(t => Math.round(t * 1000)), [620, 1620]);
+});
+
+test('pending audio startup can cross loops and be superseded without queuing stale notes', async () => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const pending = [first, second];
+  const page = example(() => pending.shift().promise);
+  page.toggle(100);
+  page.tick(4300);
+  page.toggle(4500); // mute while the first unlock is pending
+  page.toggle(4800);
+  page.tick(9900);
+  first.resolve();
+  await afterStartup();
+  assert.deepEqual(page.notes, []);
+  second.resolve();
+  await afterStartup();
+  assert.deepEqual(page.notes, [2.5, 3.5]);
+  page.tick(10000);
+  assert.deepEqual(page.notes, [2.5, 3.5]);
 });
