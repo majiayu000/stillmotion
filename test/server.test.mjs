@@ -70,6 +70,7 @@ test('static server recognizes uppercase module suffixes and common asset extens
       ['scene.MJS', 'text/javascript'],
       ['scene.GLTF', 'model/gltf+json'],
       ['atlas.XML', 'application/xml'],
+      ['credits.TXT', 'text/plain'],
       ['..draft.html', 'text/html'],
       ['photo.JPEG', 'image/jpeg'],
       ['graphic.webp', 'image/webp'],
@@ -223,7 +224,7 @@ test('HEAD describes a regular asset without sending its body', async () => {
       status: 200, type: 'image/svg+xml', body: '', length: String(Buffer.byteLength(body)),
     });
     assert.deepEqual(await get(origin, '/empty.txt', 'HEAD'), {
-      status: 200, type: 'application/octet-stream', body: '', length: '0',
+      status: 200, type: 'text/plain', body: '', length: '0',
     });
     for (const missing of ['/missing.html', '/folder.html']) {
       assert.equal((await get(origin, missing, 'HEAD')).status, 404);
