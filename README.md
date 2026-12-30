@@ -51,7 +51,7 @@ For a page in your npm project root, serve that root and load the scripts below.
 When the recorder opens your page it adds `?capture=1`. In that mode, drive the page from virtual time instead of `requestAnimationFrame`, and register a capture hook:
 
 ```js
-const { isCapture, installCapture, audio, voices } = Stillmotion;
+const { isCapture, installCapture } = Stillmotion;
 
 function update(ms) {
   // Put the page into the state it should have at `ms`.
@@ -63,7 +63,6 @@ if (isCapture) {
     duration: 12000,                 // total length in ms
     update,                          // called once per frame with the virtual time
     svg: document.querySelector('svg'), // optional: root <svg> whose SMIL animations should be seeked
-    audio: () => audio.renderWavBase64(12, [{ base: 0, cues }], voices), // optional soundtrack
   });
 } else {
   const start = performance.now();
@@ -82,7 +81,7 @@ When resuming an animation the page had paused, put `play()` (and any `currentTi
 
 If your scene loads assets asynchronously, you can call `installCapture` after document load. The recorder waits up to 30 seconds for the hook before reading the duration or rendering frames. A page error during that wait fails the recording.
 
-Omit `audio` to export a video without an audio track. If a supplied audio callback fails, recording fails with that error.
+The example above exports without an audio track. To add a soundtrack, define your scene’s `cues` first (see [Sound](#sound)), then pass `audio: () => Stillmotion.audio.renderWavBase64(12, [{ base: 0, cues }], Stillmotion.voices)` to `installCapture` for this 12-second scene. If the audio callback fails, recording fails with that error.
 
 ## Sound
 
