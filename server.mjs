@@ -108,23 +108,25 @@ export async function startStaticServer(root) {
         'Accept-Ranges': 'bytes', 'Content-Type': MIME[ext] ?? 'application/octet-stream',
         ...(ext === '.svgz' && { 'Content-Encoding': 'gzip' }),
       };
-      if (req.method === 'HEAD') {
-        const info = await stat(target);
-        if (!info.isFile()) {
-          res.writeHead(404).end();
-          return;
-        }
-        await access(target, constants.R_OK);
-        res.writeHead(200, { ...assetHeaders, 'Content-Length': info.size }).end();
-        return;
-      }
-      // Stream large assets with backpressure instead of allocating their full
-      // contents. Open before committing the response so missing/unreadable
-      // assets still receive a 404.
-      if (!(await stat(target)).isFile()) {
+      const info = await stat(target);
+      if (!info.isFile()) {
         res.writeHead(404).end();
         return;
       }
+      // With no entity tags, only '*' matches an existing representation.
+      // Evaluate If-Match first, and both conditions before Range (RFC 9110).
+      const ifMatch = req.headers['if-match'];
+      const condition = ifMatch !== undefined && ifMatch !== '*' ? 412
+        : req.headers['if-none-match'] === '*' ? 304 : undefined;
+      if (condition || req.method === 'HEAD') {
+        // Missing or unreadable assets retain their ordinary error status.
+        await access(target, constants.R_OK);
+        if (condition) res.writeHead(condition).end();
+        else res.writeHead(200, { ...assetHeaders, 'Content-Length': info.size }).end();
+        return;
+      }
+      // Stream large assets with backpressure. Open before committing the
+      // response so missing/unreadable assets still receive a 404.
       const handle = await open(target, 'r');
       try {
         // Describe the same bytes that loaders receive, even if the file grows
