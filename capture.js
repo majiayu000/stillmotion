@@ -114,6 +114,8 @@
           // Keep the page's scrub, finish(), or play() rewind as the new origin.
           clock.frame = t;
           clock.position = a.currentTime;
+          // Clamp an authored seek using the direction active at its new origin.
+          clock.rate = rate;
         } else if (clock.heldEnd !== undefined && end > clock.heldEnd) {
           // Extending a finished effect cannot spend virtual time that passed
           // while it was held at its old end. An authored seek above wins.
