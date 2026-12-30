@@ -8,9 +8,13 @@
       g.gain.setValueAtTime(0, at);
       return;
     }
-    g.gain.setValueAtTime(0.0001, at);
+    // At or below the exponential floor, fade to silence linearly instead
+    // of turning the requested attack and decay into a dip and a swell.
+    const quiet = peak > 0 && peak <= 0.0001;
+    g.gain.setValueAtTime(quiet ? 0 : 0.0001, at);
     g.gain.linearRampToValueAtTime(peak, at + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+    if (quiet) g.gain.linearRampToValueAtTime(0, at + attack + decay);
+    else g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
   }
 
   function osc(ctx, out, type, f, at, stop) {
