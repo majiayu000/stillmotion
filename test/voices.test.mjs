@@ -86,3 +86,35 @@ test('quiet pad and whoosh envelopes fade in and out without exceeding the cue g
     }
   }
 });
+
+for (const [kind, ratio] of [['chime', 2.01], ['pluck', 1.003]]) {
+  test(`a computed ${kind} cue uses one pitch and gain for both components`, () => {
+    const ctx = new FakeAudioContext(), out = ctx.createGain();
+    const envelope = ctx.createGain(), oscillators = [];
+    ctx.createGain = () => envelope;
+    const create = ctx.createOscillator.bind(ctx);
+    ctx.createOscillator = () => {
+      const node = create();
+      oscillators.push(node);
+      return node;
+    };
+    let pitches = 0, gains = 0;
+    audio.schedule(out, 0, [{
+      t: 0, kind,
+      get f() { return ++pitches * 200; },
+      get g() { return ++gains * 0.25; },
+    }], voices);
+    assert.deepEqual(oscillators.map(node => node.frequency.value), [200, 200 * ratio]);
+    assert.equal(envelope.gain.events.find(([type]) => type === 'linear')[1], 0.25);
+    assert.deepEqual([pitches, gains], [1, 1]);
+  });
+
+  test(`a muted ${kind} does not need its computed pitch`, () => {
+    const ctx = new FakeAudioContext();
+    audio.schedule(ctx.createGain(), 0, [{
+      t: 0, kind, g: 0,
+      get f() { throw new Error('muted pitch must not be evaluated'); },
+    }], voices);
+    assert.equal(ctx.starts.length, 0);
+  });
+}
