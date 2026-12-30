@@ -148,3 +148,37 @@ for (const rate of [1, -1]) {
     }
   }
 }
+
+for (const rate of [1, -1]) {
+  test('a new animation reversed before discovery plays away from its held endpoint (old rate ' + rate + ')', () => {
+    const end = 1000, origin = rate > 0 ? end : 0, active = [];
+    let time = origin;
+    // reverse() has auto-rewound to the new direction's origin, but the pending
+    // rate isn't visible through playbackRate until the pending pause is settled.
+    const animation = {
+      pending: true, startTime: null, playState: 'running', playbackRate: rate,
+      effect: { getComputedTiming: () => ({ endTime: end }) },
+      pause() { this.playState = 'paused'; },
+      get currentTime() { return time; },
+      set currentTime(value) {
+        time = value;
+        if (this.pending && this.playState === 'paused') {
+          this.pending = false;
+          this.playbackRate = -rate;
+        }
+      },
+    };
+    const document = {
+      getAnimations: () => active, querySelectorAll: () => [],
+      documentElement: { classList: { add() {} } },
+    };
+    const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+    page.Stillmotion.installCapture({ duration: 2000, update(t) {
+      if (t === 200) active.push(animation);
+    } });
+    for (const t of [200, 300, 600]) {
+      page.capture.renderAt(t);
+      assert.equal(animation.currentTime, origin - (t - 200) * rate, 'frame ' + t);
+    }
+  });
+}

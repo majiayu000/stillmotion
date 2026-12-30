@@ -104,7 +104,8 @@
           // than elapsed wall time. Keep an explicit seek on a new animation.
           const pendingPose = !atInstall && a.playState === 'running' && a.pending && a.startTime === null &&
             (Number.isFinite(end) || (end === Infinity && rate > 0)) &&
-            Number.isFinite(a.currentTime) && (rate > 0 ? a.currentTime < end : rate < 0 && a.currentTime > 0);
+            // reverse() may already hold the opposite endpoint while playbackRate still exposes the old direction.
+            Number.isFinite(a.currentTime) && (rate > 0 ? a.currentTime <= end : rate < 0 && a.currentTime >= 0);
           const position = finishedInFrame || pendingPose ? a.currentTime
             : usePlayhead && (!recorderPaused.has(a) || a.playState === 'running') ? (a.currentTime ?? 0)
             : rate < 0 && Number.isFinite(end) ? end : 0;
