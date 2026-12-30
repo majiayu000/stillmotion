@@ -97,7 +97,8 @@
           // A newly created animation may already have been finished in update().
           // Keep its finite endpoint; installation still starts a fresh clock.
           const finishedInFrame = !atInstall && a.playState === 'finished' &&
-            Number.isFinite(end) && rate !== 0 && a.currentTime === (rate < 0 ? 0 : end);
+            Number.isFinite(end) && Number.isFinite(a.currentTime) &&
+            (rate < 0 ? a.currentTime <= 0 : rate > 0 && a.currentTime >= end);
           const usePlayhead = rate === 0 || (rate < 0 && end === Infinity);
           // A pending play with no start time exposes a held position rather
           // than elapsed wall time. Keep an explicit seek on a new animation.
