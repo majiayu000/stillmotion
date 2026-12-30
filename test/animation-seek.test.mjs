@@ -98,3 +98,28 @@ for (const rate of [1, -1]) {
     assert.equal(a.currentTime, rate < 0 ? end : 0);
   });
 }
+
+for (const rate of [1, -1]) {
+  test('a newly discovered finished animation past its boundary does not replay at rate ' + rate, () => {
+    const active = [];
+    const end = 1000, boundary = rate > 0 ? end : 0;
+    const animation = {
+      playbackRate: rate, playState: 'finished', currentTime: boundary + 50 * rate,
+      effect: { getComputedTiming: () => ({ endTime: end }) },
+      pause() { this.playState = 'paused'; },
+    };
+    const document = {
+      documentElement: { classList: { add() {} } },
+      querySelectorAll: () => [], getAnimations: () => active,
+    };
+    const page = loadScripts(['capture.js'], { document, location: { search: '?capture=1' } });
+    page.Stillmotion.installCapture({ duration: 2000, update(t) {
+      if (t === 300) active.push(animation);
+      if (t === 600) animation.playbackRate = -rate;
+    } });
+    for (const [t, expected] of [[300, boundary], [400, boundary], [600, boundary], [700, boundary - 100 * rate]]) {
+      page.capture.renderAt(t);
+      assert.equal(animation.currentTime, expected, 'frame ' + t);
+    }
+  });
+}
