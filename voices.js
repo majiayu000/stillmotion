@@ -50,14 +50,18 @@
       sweep(bp, at).exponentialRampToValueAtTime(3200, at + c.dur);
     },
     chime(ctx, out, at, c) {
-      if (c.g === 0) return;
-      const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, c.g, 1.6);
-      osc(ctx, g, 'sine', c.f, at, at + 1.7); osc(ctx, g, 'sine', c.f * 2.01, at, at + 1.7);
+      const peak = c.g;
+      if (peak === 0) return;
+      const f = c.f;
+      const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, peak, 1.6);
+      osc(ctx, g, 'sine', f, at, at + 1.7); osc(ctx, g, 'sine', f * 2.01, at, at + 1.7);
     },
     pluck(ctx, out, at, c) {
-      if (c.g === 0) return;
-      const g = ctx.createGain(); g.connect(out); env(g, at, 0.003, c.g, 0.6);
-      osc(ctx, g, 'sine', c.f, at, at + 0.7); osc(ctx, g, 'triangle', c.f * 1.003, at, at + 0.7);
+      const peak = c.g;
+      if (peak === 0) return;
+      const f = c.f;
+      const g = ctx.createGain(); g.connect(out); env(g, at, 0.003, peak, 0.6);
+      osc(ctx, g, 'sine', f, at, at + 0.7); osc(ctx, g, 'triangle', f * 1.003, at, at + 0.7);
     },
     thump(ctx, out, at) {
       const g = ctx.createGain(); g.connect(out); env(g, at, 0.005, 0.5, 0.45);
