@@ -58,3 +58,30 @@ test('a paused animation introduced during an update keeps its pose on later fra
     assert.equal(animation.currentTime, expected);
   }
 });
+
+for (const timing of ['before-await', 'last-action']) {
+  test('deferred drawing can seek and resume an authored pause ' + timing, async () => {
+    const { animation, page } = scene('paused', 400);
+    page.Stillmotion.installCapture({ duration: 2000, async update(t) {
+      if (t !== 200) return;
+      if (timing === 'last-action') await Promise.resolve();
+      animation.currentTime = 700;
+      animation.play();
+      animation.pending = true;
+      animation.startTime = null;
+      if (timing === 'before-await') {
+        await Promise.resolve();
+        // Only a still-running animation would accumulate wall time here.
+        if (animation.playState === 'running') {
+          animation.pending = false;
+          animation.startTime = 1300;
+          animation.currentTime = 775;
+        }
+      }
+    } });
+    for (const [t, expected] of [[200, 700], [300, 800]]) {
+      await page.capture.renderAt(t);
+      assert.equal(animation.currentTime, expected, 'frame ' + t);
+    }
+  });
+}
