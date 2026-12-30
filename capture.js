@@ -50,7 +50,7 @@
       }
     }
 
-    function changedByPlay(a, written, end, rate) {
+    function changedByPlay(a, written, end, rate, pose) {
       if (a.playState !== 'running') return false;
       // A pending play without a start time still reports its held position.
       // A changed value here can be an authored seek followed by play().
@@ -58,7 +58,7 @@
       // Once the timeline starts, do not adopt elapsed wall time. Only the
       // known automatic rewind at a finite playback boundary is meaningful.
       if (!Number.isFinite(end)) return false;
-      return rate < 0 ? written === 0 && a.currentTime === end : written === end && a.currentTime === 0;
+      return rate < 0 ? written === 0 && pose === end : written === end && pose === 0;
     }
 
     function seekAnimations(t, existingOnly = false, atInstall = false) {
@@ -111,22 +111,28 @@
             : rate < 0 && Number.isFinite(end) ? end : 0;
           clock = { frame: t, position, rate };
           clocks.set(a, clock);
-        } else if (!existingOnly && Number.isFinite(a.currentTime) && a.currentTime !== clock.written &&
-                   (a.playState === 'paused' || a.playState === 'finished' || changedByPlay(a, clock.written, end, rate))) {
-          // Keep the page's scrub, finish(), or play() rewind as the new origin.
-          clock.frame = t;
-          clock.position = a.currentTime;
-          // Clamp an authored seek using the direction active at its new origin.
-          clock.rate = rate;
-        } else if (clock.heldEnd !== undefined && end > clock.heldEnd) {
-          // Extending a finished effect cannot spend virtual time that passed
-          // while it was held at its old end. An authored seek above wins.
-          clock.position = clock.heldEnd;
-          clock.frame = t;
-        } else if (clock.rate === 0) {
-          // The virtual clock didn't advance, but the page may have scrubbed it.
-          // Use that pose as the anchor if playback resumes on this frame.
-          clock.position = a.currentTime ?? clock.position;
+        } else {
+          // Observe the playhead once before deciding whether an authored
+          // update changed it. The post-write browser readback below is still
+          // separate: pausing/seeking can settle pending timing changes.
+          const pose = !existingOnly || clock.rate === 0 ? a.currentTime : undefined;
+          if (!existingOnly && Number.isFinite(pose) && pose !== clock.written &&
+              (a.playState === 'paused' || a.playState === 'finished' || changedByPlay(a, clock.written, end, rate, pose))) {
+            // Keep the page's scrub, finish(), or play() rewind as the new origin.
+            clock.frame = t;
+            clock.position = pose;
+            // Clamp an authored seek using the direction active at its new origin.
+            clock.rate = rate;
+          } else if (clock.heldEnd !== undefined && end > clock.heldEnd) {
+            // Extending a finished effect cannot spend virtual time that passed
+            // while it was held at its old end. An authored seek above wins.
+            clock.position = clock.heldEnd;
+            clock.frame = t;
+          } else if (clock.rate === 0) {
+            // The virtual clock didn't advance, but the page may have scrubbed it.
+            // Use that pose as the anchor if playback resumes on this frame.
+            clock.position = pose ?? clock.position;
+          }
         }
         const elapsedPosition = clock.position + (t - clock.frame) * clock.rate;
         // A finished timeline holds at its playback boundary. Reversing later
