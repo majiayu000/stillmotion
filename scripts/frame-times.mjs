@@ -15,3 +15,14 @@ export function assertFrameTimes(frames, timeBase, fps, count) {
     previous = pts;
   }
 }
+
+// The audio smoke fixtures supply a soundtrack for the entire selected window.
+// AAC priming and MP4 edit lists can move an edge by one packet plus a muxer tick.
+export function assertAudioWindow(stream, seconds) {
+  const rate = Number(stream.sample_rate);
+  const start = Number.parseFloat(stream.start_time), duration = Number.parseFloat(stream.duration);
+  assert.ok(Number.isFinite(rate) && rate > 0, 'invalid audio sample rate');
+  const slack = 1024 / rate + 0.001;
+  assert.ok(Math.abs(start) <= slack && duration > 0 && Math.abs(start + duration - seconds) <= slack,
+    `Expected audio to cover 0..${seconds}s, got start=${start}s duration=${duration}s`);
+}

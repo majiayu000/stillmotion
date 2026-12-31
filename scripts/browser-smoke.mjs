@@ -2,7 +2,7 @@
 // Kept outside test/ so the ordinary unit suite needs no browser or encoder.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { assertFrameTimes } from './frame-times.mjs';
+import { assertAudioWindow, assertFrameTimes } from './frame-times.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +22,7 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
   ], { cwd: root, stdio: 'inherit', timeout: 60_000 });
   const { streams, frames: probedFrames } = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-count_frames', '-show_frames', '-show_streams', '-show_entries',
-    'stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate,duration,time_base:frame=media_type,pts',
+    'stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate,duration,start_time,sample_rate,time_base:frame=media_type,pts',
     '-of', 'json', output,
   ], { encoding: 'utf8', timeout: 15_000 }));
   const video = streams.filter(stream => stream.codec_type === 'video');
@@ -38,7 +38,10 @@ function record(page, servedRoot, output, audioExpected, { seconds = 1, fps = 10
     `Expected ${fps} fps, ffprobe reported ${video[0].avg_frame_rate}`);
   assert.ok(Math.abs(Number(video[0].duration) - frames / fps) < 0.05);
   assert.equal(audio.length, audioExpected ? 1 : 0);
-  if (audioExpected) assert.equal(audio[0].codec_name, 'aac');
+  if (audioExpected) {
+    assert.equal(audio[0].codec_name, 'aac');
+    assertAudioWindow(audio[0], seconds);
+  }
 }
 
 // Exercise motion preferences without starting audio or encoding a video.
