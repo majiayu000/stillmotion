@@ -49,15 +49,22 @@
   }
 
   function resolveCues(cues, voices) {
-    // Array.from treats a plain object with no length as an empty list.
-    // Check the shape without reading iterator/length getters a second time.
     const list = Object(cues);
-    if (typeof cues === 'function' || !('length' in list)) {
-      const iterator = list[Symbol.iterator];
+    const iterator = list[Symbol.iterator];
+    let source;
+    if (iterator != null) {
       if (typeof iterator !== 'function') throw new TypeError('Cues must be an iterable or an array-like list');
-      cues = { [Symbol.iterator]: () => Reflect.apply(iterator, list, []) };
+      source = { [Symbol.iterator]: () => Reflect.apply(iterator, list, []) };
+    } else {
+      if (typeof cues === 'function' || !('length' in list)) throw new TypeError('Cues must be an iterable or an array-like list');
+      // Array.from silently drops every cue for NaN or negative lengths and
+      // truncates fractional ones. Read an array-like getter exactly once.
+      const length = +list.length;
+      if (!Number.isSafeInteger(length) || length < 0) throw new TypeError('Cue list length must be a non-negative integer');
+      source = { length };
     }
-    return Array.from(cues, (c, index) => {
+    return Array.from(source, (value, index) => {
+      const c = iterator == null ? list[index] : value;
       // Sparse lists and missing items otherwise throw a generic property-read
       // error without identifying the cue that needs correction.
       if (c == null) throw new TypeError(`Cue ${index + 1}: cue is missing`);

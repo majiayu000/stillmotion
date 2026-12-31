@@ -101,3 +101,38 @@ test('a disabled iterator needs an array-like fallback before replacing a live b
   }
   assert.equal(calls, 3);
 });
+
+test('invalid array-like lengths cannot silence or truncate live playback', () => {
+  const { audio } = loadScripts(['audio.js'], {
+    AudioContext: class extends FakeAudioContext { resume() {} }, setTimeout() {},
+  }).Stillmotion;
+  let calls = 0;
+  const player = new audio.LivePlayer({ mark() { calls++; } });
+  player.toggle([cue]);
+  const active = player.bus;
+  for (const length of [-1, NaN, undefined, 1.5, Infinity]) {
+    assert.throws(() => player.play({ 0: cue, 1: cue, length }), /Cue list length/);
+    assert.equal(player.bus, active);
+  }
+  assert.equal(calls, 1);
+});
+
+test('invalid array-like lengths fail before starting an offline render', async () => {
+  let contexts = 0;
+  const { audio } = loadScripts(['audio.js'], {
+    OfflineAudioContext: class { constructor() { contexts++; throw new Error('unexpected context'); } },
+  }).Stillmotion;
+  await assert.rejects(audio.renderWavBase64(1, [{ base: 0, cues: { length: -1 } }], {}), /Cue list length/);
+  assert.equal(contexts, 0);
+});
+
+test('valid array-like lengths are read once and iterables take precedence', () => {
+  const out = new FakeAudioContext().createGain();
+  let reads = 0, calls = 0;
+  const voices = { mark() { calls++; } };
+  const list = { 0: cue, get length() { assert.equal(++reads, 1); return '1'; } };
+  audio.schedule(out, 0, list, voices);
+  audio.schedule(out, 0, { get length() { throw new Error('length should be ignored'); },
+    *[Symbol.iterator]() { yield cue; } }, voices);
+  assert.equal(calls, 2);
+});
